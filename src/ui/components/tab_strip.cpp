@@ -55,7 +55,6 @@ void TabStrip::Paint(Renderer& renderer, const Theme& theme, bool window_active)
         return;
     }
 
-    const float tab_width = TabWidth();
     const D2D1_RECT_F new_rect = NewTabRect();
 
     for (std::size_t index = 0; index < tabs_.size(); ++index) {

@@ -74,6 +74,9 @@ constexpr float kTransportControlRow = 40.0f;
 constexpr float kTimelineTrack = 4.0f;
 constexpr float kTimelineThumb = 10.0f;
 constexpr float kTimelineThumbHover = 12.0f;
+constexpr float kTransportSpeedWidth = 46.0f;
+constexpr float kTransportVolumeWidth = 72.0f;
+constexpr float kTransportTimecodeWidth = 116.0f;
 
 // Grid.
 constexpr float kGridTileWidth = 176.0f;

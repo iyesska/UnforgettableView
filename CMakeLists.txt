@@ -54,6 +54,7 @@ set(UF_SOURCES
     src/media/image_loader.cpp
     src/media/metadata.cpp
     src/media/metadata_loader.cpp
+    src/media/player.cpp
 
     src/platform/windows/system_theme.cpp
     src/platform/windows/win32_error.cpp
@@ -61,6 +62,7 @@ set(UF_SOURCES
     src/ui/components/tab_strip.cpp
     src/ui/components/title_bar.cpp
     src/ui/components/toolbar.cpp
+    src/ui/components/transport_bar.cpp
 
     src/ui/rendering/icons.cpp
     src/ui/rendering/renderer.cpp
@@ -74,6 +76,7 @@ add_executable(UnforgettableView WIN32 ${UF_SOURCES})
 
 target_include_directories(UnforgettableView PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/mpv/include"
     "${UF_GENERATED_DIR}"
 )
 
@@ -113,6 +116,19 @@ target_link_libraries(UnforgettableView PRIVATE
 if(MSVC)
     target_link_options(UnforgettableView PRIVATE /MANIFEST:NO)
     set_property(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" PROPERTY VS_STARTUP_PROJECT UnforgettableView)
+endif()
+
+# The playback engine is loaded at runtime; ship the DLL next to the executable
+# when it has been fetched into the working tree.
+set(UF_MPV_DLL "${CMAKE_CURRENT_SOURCE_DIR}/third_party/mpv/libmpv-2.dll")
+if(EXISTS "${UF_MPV_DLL}")
+    add_custom_command(TARGET UnforgettableView POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                "${UF_MPV_DLL}" "$<TARGET_FILE_DIR:UnforgettableView>/libmpv-2.dll"
+        COMMENT "Copying libmpv-2.dll next to UnforgettableView.exe"
+        VERBATIM)
+else()
+    message(STATUS "libmpv-2.dll not found in third_party/mpv; fetch it with scripts/fetch-deps.ps1")
 endif()
 
 # ---------------------------------------------------------------------------

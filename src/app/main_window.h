@@ -8,9 +8,11 @@
 #include "media/image_loader.h"
 #include "media/metadata.h"
 #include "media/metadata_loader.h"
+#include "media/player.h"
 #include "ui/components/tab_strip.h"
 #include "ui/components/title_bar.h"
 #include "ui/components/toolbar.h"
+#include "ui/components/transport_bar.h"
 #include "ui/rendering/renderer.h"
 #include "ui/theme/theme.h"
 
@@ -28,6 +30,8 @@ using ui::TitleBar;
 using ui::TabStrip;
 using ui::Toolbar;
 using ui::ToolbarAction;
+using ui::TransportBar;
+using ui::TransportState;
 
 struct StartupOptions {
     std::wstring initial_path;
@@ -64,6 +68,8 @@ private:
         double position = 0.0;
         double speed = 1.0;
         bool loop = false;
+        double ab_a = -1.0;
+        double ab_b = -1.0;
         std::vector<std::wstring> folder_files;
         std::size_t folder_index = 0;
         bool folder_loaded = false;
@@ -78,7 +84,9 @@ private:
     void PaintEmptyState(D2D1_RECT_F area);
     void PaintImage(D2D1_RECT_F area);
     void PaintCheckerboard(D2D1_RECT_F area);
-    void PaintMediaPlaceholder(D2D1_RECT_F area);
+    void PaintErrorState(D2D1_RECT_F area, const std::wstring& message);
+    void PaintAudioView(D2D1_RECT_F area);
+    void PaintTransport();
     void PaintGrid(D2D1_RECT_F area);
     void PaintInfoPanel(D2D1_RECT_F area);
     void PaintStatusBar(D2D1_RECT_F area);
@@ -90,6 +98,7 @@ private:
     void UpdateWindowTitle();
     void UpdateToolbarState();
     void UpdateTabs();
+    void UpdateVideoSurface();
 
     void OpenPath(const std::wstring& path, bool new_tab);
     void OpenFileDialog(bool new_tab = false);
@@ -106,6 +115,24 @@ private:
     void OnMetadataLoaded(media::Metadata* metadata);
     void OnFolderScanned(core::FolderScanResult* result);
     void FinishScreenshot();
+
+    void InitializePlayer();
+    void PumpPlayer();
+    void RememberPlayback();
+    void TogglePlayback();
+    void SeekBy(double seconds);
+    void SeekPlayerTo(double seconds, bool committed);
+    void CycleAbLoop();
+    void SetActiveSpeed(double speed);
+    void SetActiveVolume(double volume);
+    void SetActiveLoop(bool loop);
+    void AttachVideoMouseForwarding();
+    static LRESULT CALLBACK VideoChildProc(HWND window, UINT message, WPARAM wparam,
+                                           LPARAM lparam, UINT_PTR subclass, DWORD_PTR ref);
+    [[nodiscard]] TransportState MakeTransportState() const;
+    [[nodiscard]] bool TransportVisible() const;
+    [[nodiscard]] D2D1_RECT_F TransportRect() const;
+    [[nodiscard]] bool PlayerUsable() const;
 
     void ToggleGrid();
     void ToggleInfo();
@@ -156,9 +183,19 @@ private:
     TitleBar title_bar_;
     TabStrip tab_strip_;
     Toolbar toolbar_;
+    TransportBar transport_;
     core::Settings settings_;
     std::wstring settings_path_;
     StartupOptions options_;
+
+    media::Player player_;
+    HWND video_surface_ = nullptr;
+    bool player_ready_ = false;
+    bool player_scrubbing_ = false;
+    bool player_resume_after_scrub_ = false;
+    bool video_forwarded_ = false;
+    DWORD last_player_paint_ = 0;
+    std::wstring player_error_;
 
     std::vector<Tab> tabs_;
     std::size_t active_tab_ = 0;
@@ -205,12 +242,20 @@ private:
 
     bool mouse_tracking_ = false;
     bool dragging_media_ = false;
+    bool media_click_pending_ = false;
+    bool media_double_click_ = false;
+    DWORD media_click_tick_ = 0;
+    D2D1_POINT_2F media_click_point_{ 0.0f, 0.0f };
+    DWORD media_down_tick_ = 0;
+    D2D1_POINT_2F media_down_point_{ 0.0f, 0.0f };
     D2D1_POINT_2F drag_last_{ 0.0f, 0.0f };
 
     D2D1_RECT_F empty_open_rect_{};
     bool empty_open_hovered_ = false;
     bool empty_open_pressed_ = false;
     D2D1_RECT_F error_open_rect_{};
+    bool error_open_hovered_ = false;
+    bool error_open_pressed_ = false;
 
     friend LRESULT CALLBACK window_proc_thunk(HWND, UINT, WPARAM, LPARAM);
 };
