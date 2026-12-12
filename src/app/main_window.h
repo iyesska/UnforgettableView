@@ -212,6 +212,7 @@ private:
     [[nodiscard]] D2D1_RECT_F ContentRect() const;
     [[nodiscard]] int GridColumns() const;
     [[nodiscard]] D2D1_RECT_F GridTileRect(int index) const;
+    [[nodiscard]] int GridMaxScroll() const;
     [[nodiscard]] int GridIndexAt(D2D1_POINT_2F point) const;
     [[nodiscard]] bool IsTimeBased() const;
     [[nodiscard]] float ImageScale(const Tab& tab, D2D1_RECT_F area) const;

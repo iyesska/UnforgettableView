@@ -19,6 +19,7 @@ enum class UiaRole {
     ListItem,
     Pane,
     Text,
+    Scroll,
 };
 
 /// One node in the snapshot that the main window publishes to UI Automation.
@@ -42,6 +43,9 @@ struct UiaElement {
     double maximum = 0.0;
     double step = 1.0;
     double large_step = 10.0;
+    double scroll_percent = 0.0;
+    double view_size = 100.0;
+    bool scrollable = false;
 };
 
 /// Server-side UI Automation provider for the custom Direct2D interface. The

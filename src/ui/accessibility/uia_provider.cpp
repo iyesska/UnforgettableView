@@ -98,6 +98,8 @@ CONTROLTYPEID ControlTypeFor(UiaRole role) {
         return UIA_ListItemControlTypeId;
     case UiaRole::Text:
         return UIA_TextControlTypeId;
+    case UiaRole::Scroll:
+        return UIA_ListControlTypeId;
     case UiaRole::Pane:
         break;
     }
@@ -152,7 +154,8 @@ class ElementProvider final : public IRawElementProviderSimple,
                               public IInvokeProvider,
                               public IToggleProvider,
                               public IRangeValueProvider,
-                              public ISelectionItemProvider {
+                              public ISelectionItemProvider,
+                              public IScrollProvider {
 public:
     ElementProvider(std::shared_ptr<ProviderImpl> owner, std::wstring key);
 
@@ -194,6 +197,17 @@ public:
     HRESULT STDMETHODCALLTYPE get_IsSelected(BOOL* selected) override;
     HRESULT STDMETHODCALLTYPE get_SelectionContainer(
         IRawElementProviderSimple** container) override;
+
+    HRESULT STDMETHODCALLTYPE Scroll(ScrollAmount horizontalAmount,
+                                     ScrollAmount verticalAmount) override;
+    HRESULT STDMETHODCALLTYPE SetScrollPercent(double horizontalPercent,
+                                               double verticalPercent) override;
+    HRESULT STDMETHODCALLTYPE get_HorizontalScrollPercent(double* value) override;
+    HRESULT STDMETHODCALLTYPE get_VerticalScrollPercent(double* value) override;
+    HRESULT STDMETHODCALLTYPE get_HorizontalViewSize(double* value) override;
+    HRESULT STDMETHODCALLTYPE get_VerticalViewSize(double* value) override;
+    HRESULT STDMETHODCALLTYPE get_HorizontallyScrollable(BOOL* value) override;
+    HRESULT STDMETHODCALLTYPE get_VerticallyScrollable(BOOL* value) override;
 
 private:
     [[nodiscard]] std::optional<UiaElement> Find() const;
@@ -512,6 +526,8 @@ HRESULT ElementProvider::QueryInterface(REFIID riid, void** result) {
         *result = static_cast<IRangeValueProvider*>(this);
     } else if (riid == IID_ISelectionItemProvider) {
         *result = static_cast<ISelectionItemProvider*>(this);
+    } else if (riid == IID_IScrollProvider) {
+        *result = static_cast<IScrollProvider*>(this);
     } else {
         return E_NOINTERFACE;
     }
@@ -575,6 +591,11 @@ HRESULT ElementProvider::GetPatternProvider(PATTERNID pattern, IUnknown** result
     case UiaRole::Slider:
         if (pattern == UIA_RangeValuePatternId) {
             *result = static_cast<IRangeValueProvider*>(this);
+        }
+        break;
+    case UiaRole::Scroll:
+        if (pattern == UIA_ScrollPatternId) {
+            *result = static_cast<IScrollProvider*>(this);
         }
         break;
     case UiaRole::Pane:
@@ -978,6 +999,124 @@ HRESULT ElementProvider::get_SelectionContainer(IRawElementProviderSimple** cont
     }
     return owner_->root->QueryInterface(IID_IRawElementProviderSimple,
                                         reinterpret_cast<void**>(container));
+}
+
+// --- Scroll pattern --------------------------------------------------------
+
+HRESULT ElementProvider::get_HorizontalScrollPercent(double* value) {
+    if (value == nullptr) {
+        return E_INVALIDARG;
+    }
+    *value = UIA_ScrollPatternNoScroll;
+    return S_OK;
+}
+
+HRESULT ElementProvider::get_VerticalScrollPercent(double* value) {
+    if (value == nullptr) {
+        return E_INVALIDARG;
+    }
+    const std::optional<UiaElement> element = Find();
+    if (!element) {
+        return UIA_E_ELEMENTNOTAVAILABLE;
+    }
+    *value = element->scrollable ? element->scroll_percent : UIA_ScrollPatternNoScroll;
+    return S_OK;
+}
+
+HRESULT ElementProvider::get_HorizontalViewSize(double* value) {
+    if (value == nullptr) {
+        return E_INVALIDARG;
+    }
+    *value = 100.0;
+    return S_OK;
+}
+
+HRESULT ElementProvider::get_VerticalViewSize(double* value) {
+    if (value == nullptr) {
+        return E_INVALIDARG;
+    }
+    const std::optional<UiaElement> element = Find();
+    if (!element) {
+        return UIA_E_ELEMENTNOTAVAILABLE;
+    }
+    *value = element->view_size;
+    return S_OK;
+}
+
+HRESULT ElementProvider::get_HorizontallyScrollable(BOOL* value) {
+    if (value == nullptr) {
+        return E_INVALIDARG;
+    }
+    *value = FALSE;
+    return S_OK;
+}
+
+HRESULT ElementProvider::get_VerticallyScrollable(BOOL* value) {
+    if (value == nullptr) {
+        return E_INVALIDARG;
+    }
+    const std::optional<UiaElement> element = Find();
+    if (!element) {
+        return UIA_E_ELEMENTNOTAVAILABLE;
+    }
+    *value = element->scrollable ? TRUE : FALSE;
+    return S_OK;
+}
+
+HRESULT ElementProvider::Scroll(ScrollAmount horizontalAmount,
+                                ScrollAmount verticalAmount) {
+    if (horizontalAmount != ScrollAmount_NoAmount) {
+        return UIA_E_NOTSUPPORTED;
+    }
+    if (verticalAmount == ScrollAmount_NoAmount) {
+        return S_OK;
+    }
+    const std::optional<UiaElement> element = Find();
+    if (!element) {
+        return UIA_E_ELEMENTNOTAVAILABLE;
+    }
+    if (!element->scrollable || !owner_->set_value) {
+        return S_OK;
+    }
+    double delta = 0.0;
+    switch (verticalAmount) {
+    case ScrollAmount_SmallDecrement:
+        delta = -element->step;
+        break;
+    case ScrollAmount_LargeDecrement:
+        delta = -element->large_step;
+        break;
+    case ScrollAmount_SmallIncrement:
+        delta = element->step;
+        break;
+    case ScrollAmount_LargeIncrement:
+        delta = element->large_step;
+        break;
+    default:
+        return S_OK;
+    }
+    const double target = std::clamp(element->scroll_percent + delta, 0.0, 100.0);
+    owner_->set_value(key_, target);
+    return S_OK;
+}
+
+HRESULT ElementProvider::SetScrollPercent(double horizontalPercent,
+                                          double verticalPercent) {
+    if (horizontalPercent != UIA_ScrollPatternNoScroll) {
+        return UIA_E_NOTSUPPORTED;
+    }
+    if (verticalPercent == UIA_ScrollPatternNoScroll) {
+        return S_OK;
+    }
+    const std::optional<UiaElement> element = Find();
+    if (!element) {
+        return UIA_E_ELEMENTNOTAVAILABLE;
+    }
+    if (!element->scrollable || !owner_->set_value) {
+        return S_OK;
+    }
+    owner_->set_value(key_, std::clamp(verticalPercent, 0.0, 100.0));
+    return S_OK;
 }
 
 } // namespace

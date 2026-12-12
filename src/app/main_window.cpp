@@ -4012,11 +4012,24 @@ std::vector<ui::UiaElement> MainWindow::BuildUiaElements() {
     }
 
     if (grid_visible_ && tab != nullptr) {
-        const D2D1_RECT_F content = ContentRect();
+        const D2D1_RECT_F area = MediaRect();
+        const int max_scroll = GridMaxScroll();
+        if (max_scroll > 0 && add(L"grid", core::tr(L"Files"), ui::UiaRole::Scroll, area)) {
+            elements.back().scrollable = true;
+            elements.back().scroll_percent =
+                100.0 * static_cast<double>(grid_scroll_) / static_cast<double>(max_scroll);
+            elements.back().view_size =
+                100.0 * static_cast<double>(rect_height(area)) /
+                static_cast<double>(rect_height(area) + max_scroll);
+            elements.back().step = 5.0;
+            elements.back().large_step = std::max(1.0, elements.back().view_size);
+            elements.back().automation_id = L"grid";
+            elements.back().help = core::tr(L"Files in this folder");
+        }
         for (std::size_t index = 0; index < tab->folder_files.size(); ++index) {
             const D2D1_RECT_F tile = GridTileRect(static_cast<int>(index));
-            if (tile.bottom < content.top || tile.top > content.bottom ||
-                tile.right < content.left || tile.left > content.right) {
+            if (tile.bottom < area.top || tile.top > area.bottom ||
+                tile.right < area.left || tile.left > area.right) {
                 continue;
             }
             const std::wstring& path = tab->folder_files[index];
@@ -4228,6 +4241,15 @@ void MainWindow::InvokeUia(std::wstring_view key) {
 }
 
 void MainWindow::SetUiaValue(std::wstring_view key, double value) {
+    if (key == L"grid") {
+        const int max_scroll = GridMaxScroll();
+        grid_scroll_ = std::clamp(
+            static_cast<int>(std::lround(static_cast<double>(max_scroll) *
+                                         std::clamp(value, 0.0, 100.0) / 100.0)),
+            0, max_scroll);
+        InvalidateAll();
+        return;
+    }
     if (key == L"waveform" || key == L"transport.timeline") {
         SeekPlayerTo(value, true);
         return;
@@ -4389,6 +4411,21 @@ D2D1_RECT_F MainWindow::GridTileRect(int index) const {
                       static_cast<float>(row) * (ui::kGridTileHeight + ui::kGridGutter) -
                       static_cast<float>(grid_scroll_);
     return D2D1::RectF(left, top, left + ui::kGridTileWidth, top + ui::kGridTileHeight);
+}
+
+int MainWindow::GridMaxScroll() const {
+    const Tab* tab = ActiveTab();
+    if (tab == nullptr || !grid_visible_) {
+        return 0;
+    }
+    const D2D1_RECT_F area = MediaRect();
+    const int columns = GridColumns();
+    const int total_rows =
+        (static_cast<int>(tab->folder_files.size()) + columns - 1) / std::max(1, columns);
+    const float content_height =
+        static_cast<float>(total_rows) * (ui::kGridTileHeight + ui::kGridGutter) +
+        ui::kGridSidePadding;
+    return std::max(0, static_cast<int>(std::ceil(content_height - rect_height(area))));
 }
 
 int MainWindow::GridIndexAt(D2D1_POINT_2F point) const {

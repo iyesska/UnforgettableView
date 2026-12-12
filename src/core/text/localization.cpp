@@ -107,6 +107,8 @@ const std::unordered_map<std::wstring_view, const wchar_t*> kSpanish{
     { L"Size", L"Tamaño" },
     { L"Modified", L"Modificado" },
     { L"Folder", L"Carpeta" },
+    { L"Files", L"Archivos" },
+    { L"Files in this folder", L"Archivos en esta carpeta" },
     { L"Duration", L"Duración" },
     { L"Codec", L"Códec" },
     { L"Frame rate", L"Fotogramas por segundo" },
