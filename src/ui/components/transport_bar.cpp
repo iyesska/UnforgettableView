@@ -868,4 +868,61 @@ D2D1_RECT_F TransportBar::popup_rect() const noexcept {
     return popup_rect_;
 }
 
+D2D1_RECT_F TransportBar::play_rect() const noexcept {
+    return play_rect_;
+}
+
+D2D1_RECT_F TransportBar::step_back_rect() const noexcept {
+    return step_back_rect_;
+}
+
+D2D1_RECT_F TransportBar::step_forward_rect() const noexcept {
+    return step_forward_rect_;
+}
+
+D2D1_RECT_F TransportBar::timeline_rect() const noexcept {
+    const float y = bounds_.top + 12.0f;
+    return D2D1::RectF(timeline_track_left_, y - 9.0f, timeline_track_right_, y + 9.0f);
+}
+
+D2D1_RECT_F TransportBar::speed_rect() const noexcept {
+    return speed_rect_;
+}
+
+D2D1_RECT_F TransportBar::mute_rect() const noexcept {
+    return mute_rect_;
+}
+
+D2D1_RECT_F TransportBar::volume_rect() const noexcept {
+    return volume_rect_;
+}
+
+D2D1_RECT_F TransportBar::marker_rect() const noexcept {
+    return marker_rect_;
+}
+
+D2D1_RECT_F TransportBar::loop_rect() const noexcept {
+    return loop_rect_;
+}
+
+D2D1_RECT_F TransportBar::audio_rect() const noexcept {
+    return audio_rect_;
+}
+
+D2D1_RECT_F TransportBar::subtitles_rect() const noexcept {
+    return subtitles_rect_;
+}
+
+D2D1_RECT_F TransportBar::fullscreen_rect() const noexcept {
+    return fullscreen_rect_;
+}
+
+void TransportBar::OpenAudioPopup() {
+    open_popup(Popup::Audio);
+}
+
+void TransportBar::OpenSubtitlePopup() {
+    open_popup(Popup::Subtitles);
+}
+
 } // namespace uf::ui

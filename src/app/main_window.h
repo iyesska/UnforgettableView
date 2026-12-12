@@ -18,6 +18,7 @@
 #include "ui/components/title_bar.h"
 #include "ui/components/toolbar.h"
 #include "ui/components/transport_bar.h"
+#include "ui/accessibility/uia_provider.h"
 #include "ui/rendering/renderer.h"
 #include "ui/theme/theme.h"
 
@@ -26,6 +27,7 @@
 #include <cstdint>
 #include <deque>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -40,6 +42,7 @@ using ui::Toolbar;
 using ui::ToolbarAction;
 using ui::TransportBar;
 using ui::TransportState;
+using ui::UiaProvider;
 
 struct StartupOptions {
     std::wstring initial_path;
@@ -142,6 +145,14 @@ private:
     void TrimThumbnailCache();
     void FinishScreenshot();
 
+    void RunToolbarAction(ui::ToolbarAction action);
+    [[nodiscard]] RECT UiaScreenRect(D2D1_RECT_F rect) const;
+    [[nodiscard]] std::vector<ui::UiaElement> BuildUiaElements();
+    void InvokeUia(std::wstring_view key);
+    void SetUiaValue(std::wstring_view key, double value);
+    void SetUiaToggle(std::wstring_view key, bool value);
+    void FocusUia(std::wstring_view key);
+
     void InitializePlayer();
     void PumpPlayer();
     void RememberPlayback();
@@ -225,6 +236,7 @@ private:
     TransportBar transport_;
     MenuWindow menu_;
     InputDialog dialog_;
+    UiaProvider uia_;
     core::Settings settings_;
     std::wstring settings_path_;
     StartupOptions options_;
@@ -244,6 +256,7 @@ private:
     bool player_scrubbing_ = false;
     bool player_resume_after_scrub_ = false;
     bool waveform_scrubbing_ = false;
+    std::wstring uia_focus_key_;
     bool video_forwarded_ = false;
     DWORD last_player_paint_ = 0;
     std::wstring player_error_;

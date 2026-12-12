@@ -228,6 +228,18 @@ bool TabStrip::contains_point(float x, float y) const {
     return contains(bounds_, x, y);
 }
 
+D2D1_RECT_F TabStrip::tab_rect(std::size_t index) const {
+    return TabRect(index);
+}
+
+D2D1_RECT_F TabStrip::close_rect(std::size_t index) const {
+    return CloseRect(index);
+}
+
+D2D1_RECT_F TabStrip::new_tab_rect() const {
+    return NewTabRect();
+}
+
 TabStrip::HitResult TabStrip::HitTest(float x, float y) const {
     if (!contains(bounds_, x, y)) {
         return {};

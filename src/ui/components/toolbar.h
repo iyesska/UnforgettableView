@@ -55,6 +55,8 @@ public:
 
     [[nodiscard]] D2D1_RECT_F bounds() const noexcept;
     [[nodiscard]] D2D1_RECT_F action_rect(ToolbarAction action) const noexcept;
+    [[nodiscard]] D2D1_RECT_F action_bounds(ToolbarAction action,
+                                             bool* enabled = nullptr) const noexcept;
     [[nodiscard]] std::wstring tooltip_for(float x, float y) const;
 
 private:

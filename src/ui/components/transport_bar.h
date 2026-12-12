@@ -78,6 +78,20 @@ public:
     [[nodiscard]] float timeline_hover_x() const noexcept;
     [[nodiscard]] D2D1_RECT_F bounds() const noexcept;
     [[nodiscard]] D2D1_RECT_F popup_rect() const noexcept;
+    [[nodiscard]] D2D1_RECT_F play_rect() const noexcept;
+    [[nodiscard]] D2D1_RECT_F step_back_rect() const noexcept;
+    [[nodiscard]] D2D1_RECT_F step_forward_rect() const noexcept;
+    [[nodiscard]] D2D1_RECT_F timeline_rect() const noexcept;
+    [[nodiscard]] D2D1_RECT_F speed_rect() const noexcept;
+    [[nodiscard]] D2D1_RECT_F mute_rect() const noexcept;
+    [[nodiscard]] D2D1_RECT_F volume_rect() const noexcept;
+    [[nodiscard]] D2D1_RECT_F marker_rect() const noexcept;
+    [[nodiscard]] D2D1_RECT_F loop_rect() const noexcept;
+    [[nodiscard]] D2D1_RECT_F audio_rect() const noexcept;
+    [[nodiscard]] D2D1_RECT_F subtitles_rect() const noexcept;
+    [[nodiscard]] D2D1_RECT_F fullscreen_rect() const noexcept;
+    void OpenAudioPopup();
+    void OpenSubtitlePopup();
 
 private:
     enum class Control {

@@ -13,6 +13,8 @@
 #include "ui/rendering/icons.h"
 #include "ui/rendering/surfaces.h"
 #include <windows.h>
+#include <UIAutomationCore.h>
+#include <UIAutomationCoreApi.h>
 #include <commctrl.h>
 #include <commdlg.h>
 #include <d2d1helper.h>
@@ -198,11 +200,22 @@ bool has_visible_extension(const std::wstring& path) {
     return !extension.empty();
 }
 
+// The libmpv child surface has no accessible content of its own; the media pane
+// in the UI Automation tree describes it. Refusing the accessibility object keeps
+// assistive tools from asking the video output for a tree of its own.
+LRESULT CALLBACK VideoSurfaceProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
+    if (message == WM_GETOBJECT) {
+        return 0;
+    }
+    return DefWindowProcW(window, message, wparam, lparam);
+}
+
 } // namespace
 
 MainWindow::MainWindow() = default;
 
 MainWindow::~MainWindow() {
+    uia_.Detach();
     dialog_.Shutdown();
     menu_.Shutdown();
     player_.Shutdown();
@@ -362,47 +375,7 @@ bool MainWindow::Initialize(std::wstring& error) {
     });
 
     toolbar_.SetCallbacks({
-        [this](ToolbarAction action) {
-            switch (action) {
-            case ToolbarAction::Open:
-                OpenFileDialog(false);
-                break;
-            case ToolbarAction::Previous:
-                NavigateFile(-1);
-                break;
-            case ToolbarAction::Next:
-                NavigateFile(1);
-                break;
-            case ToolbarAction::ToggleGrid:
-                ToggleGrid();
-                break;
-            case ToolbarAction::Fit:
-                SetFit(true);
-                break;
-            case ToolbarAction::ActualSize:
-                SetFit(false);
-                break;
-            case ToolbarAction::Rotate:
-                RotateImage(90);
-                break;
-            case ToolbarAction::ToggleSlideshow:
-                ToggleSlideshow();
-                break;
-            case ToolbarAction::ToggleInfo:
-                ToggleInfo();
-                break;
-            case ToolbarAction::More:
-                OpenMoreMenu();
-                break;
-            case ToolbarAction::Reveal: {
-                const Tab* tab = ActiveTab();
-                if (tab != nullptr) {
-                    ShowInExplorer(tab->path);
-                }
-                break;
-            }
-            }
-        },
+        [this](ToolbarAction action) { RunToolbarAction(action); },
     });
 
     transport_.SetCallbacks({
@@ -443,7 +416,7 @@ bool MainWindow::Initialize(std::wstring& error) {
 
     WNDCLASSEXW surface_class{};
     surface_class.cbSize = sizeof(surface_class);
-    surface_class.lpfnWndProc = DefWindowProcW;
+    surface_class.lpfnWndProc = &VideoSurfaceProc;
     surface_class.hInstance = instance_;
     surface_class.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     surface_class.hbrBackground = static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));
@@ -486,6 +459,14 @@ bool MainWindow::Initialize(std::wstring& error) {
     UpdateTabs();
     UpdateToolbarState();
     UpdateWindowTitle();
+    if (!uia_.Initialize(
+            window_, [this] { return BuildUiaElements(); },
+            [this](std::wstring_view key) { InvokeUia(key); },
+            [this](std::wstring_view key, double value) { SetUiaValue(key, value); },
+            [this](std::wstring_view key, bool value) { SetUiaToggle(key, value); },
+            [this](std::wstring_view key) { FocusUia(key); })) {
+        OutputDebugStringW(L"UnforgettableView: UI Automation provider unavailable.\n");
+    }
     return true;
 }
 
@@ -1486,6 +1467,15 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
         OnWaveformLoaded(reinterpret_cast<media::WaveformData*>(lparam));
         return 0;
 
+    case WM_GETOBJECT:
+        if (static_cast<LONG>(lparam) == UiaRootObjectId) {
+            const LRESULT result = uia_.HandleGetObject(wparam, lparam);
+            if (result != 0) {
+                return result;
+            }
+        }
+        break;
+
     case WM_CLOSE:
         RememberPlayback();
         player_.Shutdown();
@@ -1495,6 +1485,7 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
         return 0;
 
     case WM_DESTROY:
+        uia_.Detach();
         player_.Shutdown();
         image_loader_.Stop();
         metadata_loader_.Stop();
@@ -2606,6 +2597,48 @@ void MainWindow::OpenPath(const std::wstring& input_path, bool new_tab) {
     LoadActiveTab();
 }
 
+void MainWindow::RunToolbarAction(ToolbarAction action) {
+    switch (action) {
+    case ToolbarAction::Open:
+        OpenFileDialog(false);
+        break;
+    case ToolbarAction::Previous:
+        NavigateFile(-1);
+        break;
+    case ToolbarAction::Next:
+        NavigateFile(1);
+        break;
+    case ToolbarAction::ToggleGrid:
+        ToggleGrid();
+        break;
+    case ToolbarAction::Fit:
+        SetFit(true);
+        break;
+    case ToolbarAction::ActualSize:
+        SetFit(false);
+        break;
+    case ToolbarAction::Rotate:
+        RotateImage(90);
+        break;
+    case ToolbarAction::ToggleSlideshow:
+        ToggleSlideshow();
+        break;
+    case ToolbarAction::ToggleInfo:
+        ToggleInfo();
+        break;
+    case ToolbarAction::More:
+        OpenMoreMenu();
+        break;
+    case ToolbarAction::Reveal: {
+        const Tab* tab = ActiveTab();
+        if (tab != nullptr) {
+            ShowInExplorer(tab->path);
+        }
+        break;
+    }
+    }
+}
+
 void MainWindow::OpenFileDialog(bool new_tab) {
     if (window_ == nullptr) {
         return;
@@ -2738,8 +2771,7 @@ void MainWindow::LoadActiveTab() {
 
     if (core::is_time_based(tab->kind)) {
         if (PlayerUsable()) {
-            player_.Load(tab->path, tab->position);
-            player_.SetSpeed(tab->speed != 0.0 ? tab->speed : 1.0);
+            player_.Load(tab->path, tab->position, tab->speed != 0.0 ? tab->speed : 1.0);
             player_.SetLoop(tab->loop);
             if (tab->ab_a >= 0.0) {
                 player_.SetAbLoop(tab->ab_a, tab->ab_b);
@@ -3873,6 +3905,7 @@ void MainWindow::ShowStatus(std::wstring message) {
     status_started_ = GetTickCount();
     SetTimer(window_, kStatusTimer, kStatusDurationMs, nullptr);
     InvalidateAll();
+    uia_.NotifyLiveRegion();
 }
 
 void MainWindow::ShowError(std::wstring title, std::wstring detail) {
@@ -3893,6 +3926,350 @@ void MainWindow::InvalidateContent() {
     if (window_ != nullptr) {
         InvalidateRect(window_, nullptr, FALSE);
     }
+}
+
+RECT MainWindow::UiaScreenRect(D2D1_RECT_F rect) const {
+    POINT origin{ 0, 0 };
+    if (window_ != nullptr) {
+        ClientToScreen(window_, &origin);
+    }
+    const float scale = DipScale();
+    RECT result{};
+    result.left = origin.x + static_cast<LONG>(std::lround(rect.left * scale));
+    result.top = origin.y + static_cast<LONG>(std::lround(rect.top * scale));
+    result.right = origin.x + static_cast<LONG>(std::lround(rect.right * scale));
+    result.bottom = origin.y + static_cast<LONG>(std::lround(rect.bottom * scale));
+    return result;
+}
+
+std::vector<ui::UiaElement> MainWindow::BuildUiaElements() {
+    std::vector<ui::UiaElement> elements;
+    auto add = [&](std::wstring key, std::wstring name, ui::UiaRole role,
+                   D2D1_RECT_F rect) -> bool {
+        if (rect_width(rect) <= 0.0f || rect_height(rect) <= 0.0f) {
+            return false;
+        }
+        ui::UiaElement element;
+        element.has_focus = key == uia_focus_key_;
+        element.key = std::move(key);
+        element.name = std::move(name);
+        element.role = role;
+        element.bounds = UiaScreenRect(rect);
+        elements.push_back(std::move(element));
+        return true;
+    };
+    auto add_button = [&](std::wstring key, std::wstring name, D2D1_RECT_F rect,
+                          bool enabled = true) {
+        if (add(std::move(key), std::move(name), ui::UiaRole::Button, rect)) {
+            elements.back().enabled = enabled;
+        }
+    };
+
+    const Tab* tab = ActiveTab();
+
+    if (!fullscreen_) {
+        add_button(L"title.minimize", core::tr(L"Minimize"), title_bar_.minimize_rect());
+        add_button(L"title.maximize",
+                   core::tr(IsZoomed(window_) != FALSE ? L"Restore" : L"Maximize"),
+                   title_bar_.maximize_rect());
+        add_button(L"title.close", core::tr(L"Close"), title_bar_.close_rect());
+
+        for (std::size_t index = 0; index < tabs_.size(); ++index) {
+            const std::wstring& path = tabs_[index].path;
+            if (add(L"tab:" + path, tabs_[index].title, ui::UiaRole::TabItem,
+                    tab_strip_.tab_rect(index))) {
+                elements.back().selected = index == active_tab_;
+                elements.back().help = core::friendly_type_name(path);
+            }
+            if (add(L"tabclose:" + path, core::tr(L"Close tab"), ui::UiaRole::Button,
+                    tab_strip_.close_rect(index))) {
+                elements.back().help = tabs_[index].title;
+            }
+        }
+        add_button(L"tab.new", core::tr(L"New tab"), tab_strip_.new_tab_rect());
+
+        const auto add_toolbar = [&](std::wstring key, std::wstring name,
+                                     ToolbarAction action) {
+            bool enabled = false;
+            const D2D1_RECT_F rect = toolbar_.action_bounds(action, &enabled);
+            add_button(std::move(key), std::move(name), rect, enabled);
+        };
+        add_toolbar(L"toolbar.open", core::tr(L"Open file"), ToolbarAction::Open);
+        add_toolbar(L"toolbar.previous", core::tr(L"Previous file"),
+                    ToolbarAction::Previous);
+        add_toolbar(L"toolbar.next", core::tr(L"Next file"), ToolbarAction::Next);
+        add_toolbar(L"toolbar.grid", core::tr(L"Grid"), ToolbarAction::ToggleGrid);
+        add_toolbar(L"toolbar.fit", core::tr(L"Fit"), ToolbarAction::Fit);
+        add_toolbar(L"toolbar.actual", core::tr(L"Actual size"), ToolbarAction::ActualSize);
+        add_toolbar(L"toolbar.rotate", core::tr(L"Rotate"), ToolbarAction::Rotate);
+        add_toolbar(L"toolbar.slideshow",
+                    core::tr(slideshow_active_ ? L"Stop slideshow" : L"Slideshow"),
+                    ToolbarAction::ToggleSlideshow);
+        add_toolbar(L"toolbar.info", core::tr(L"Info"), ToolbarAction::ToggleInfo);
+        add_toolbar(L"toolbar.more", core::tr(L"More"), ToolbarAction::More);
+        add_toolbar(L"toolbar.reveal", core::tr(L"Show in Explorer"),
+                    ToolbarAction::Reveal);
+    }
+
+    if (grid_visible_ && tab != nullptr) {
+        const D2D1_RECT_F content = ContentRect();
+        for (std::size_t index = 0; index < tab->folder_files.size(); ++index) {
+            const D2D1_RECT_F tile = GridTileRect(static_cast<int>(index));
+            if (tile.bottom < content.top || tile.top > content.bottom ||
+                tile.right < content.left || tile.left > content.right) {
+                continue;
+            }
+            const std::wstring& path = tab->folder_files[index];
+            if (add(L"grid:" + path, core::file_name(path), ui::UiaRole::ListItem, tile)) {
+                elements.back().selected =
+                    static_cast<int>(index) == selected_grid_index_;
+                elements.back().help = core::friendly_type_name(path);
+            }
+        }
+    } else if (tab == nullptr) {
+        add_button(L"empty.open", core::tr(L"Open file"), empty_open_rect_);
+    } else {
+        const D2D1_RECT_F media = MediaRect();
+        if (add(L"media", tab->title, ui::UiaRole::Pane, media)) {
+            elements.back().help = core::friendly_type_name(tab->path);
+            elements.back().automation_id = L"media";
+        }
+        if (!tab->error.empty()) {
+            add_button(L"error.open", core::tr(L"Open file"), error_open_rect_);
+        }
+        if (tab->kind == core::MediaKind::Audio && waveform_.valid &&
+            !waveform_.peaks.empty() && paths_equal(waveform_path_, tab->path)) {
+            const D2D1_RECT_F plot = AudioPlotRect(media);
+            if (add(L"waveform", core::tr(L"Audio waveform"), ui::UiaRole::Slider, plot)) {
+                const media::PlayerSnapshot& snapshot = player_.state();
+                elements.back().minimum = 0.0;
+                elements.back().maximum = waveform_.duration;
+                elements.back().value =
+                    snapshot.duration > 0.0 ? snapshot.position : 0.0;
+                elements.back().step = waveform_.duration / 100.0;
+                elements.back().large_step = waveform_.duration / 10.0;
+                elements.back().help = core::tr(L"Playback position");
+            }
+        }
+    }
+
+    if (TransportVisible()) {
+        const TransportState state = MakeTransportState();
+        add_button(L"transport.play", core::tr(state.playing ? L"Pause" : L"Play"),
+                   transport_.play_rect(), state.loaded);
+        add_button(L"transport.stepback", core::tr(L"Step back"),
+                   transport_.step_back_rect(), state.loaded);
+        add_button(L"transport.stepforward", core::tr(L"Step forward"),
+                   transport_.step_forward_rect(), state.loaded);
+
+        if (add(L"transport.timeline", core::tr(L"Timeline"), ui::UiaRole::Slider,
+                transport_.timeline_rect())) {
+            elements.back().minimum = 0.0;
+            elements.back().maximum = state.duration;
+            elements.back().value = state.position;
+            elements.back().step = state.duration > 0.0 ? state.duration / 100.0 : 1.0;
+            elements.back().large_step = 10.0;
+            elements.back().enabled = state.loaded && state.duration > 0.0;
+            elements.back().help = core::tr(L"Playback position");
+        }
+        if (add(L"transport.speed", core::tr(L"Speed"), ui::UiaRole::Slider,
+                transport_.speed_rect())) {
+            elements.back().minimum = -8.0;
+            elements.back().maximum = 8.0;
+            elements.back().value = std::abs(state.speed) > 0.0 ? state.speed : 1.0;
+            elements.back().step = 0.1;
+            elements.back().large_step = 1.0;
+        }
+        if (add(L"transport.volume", core::tr(L"Volume"), ui::UiaRole::Slider,
+                transport_.volume_rect())) {
+            elements.back().minimum = 0.0;
+            elements.back().maximum = 100.0;
+            elements.back().value = state.volume;
+            elements.back().step = 1.0;
+            elements.back().large_step = 10.0;
+        }
+        if (add(L"transport.mute",
+                core::tr(state.muted ? L"Unmute" : L"Mute"), ui::UiaRole::Toggle,
+                transport_.mute_rect())) {
+            elements.back().toggled = state.muted;
+            elements.back().enabled = state.has_audio;
+        }
+        if (add(L"transport.loop", core::tr(L"Loop"), ui::UiaRole::Toggle,
+                transport_.loop_rect())) {
+            elements.back().toggled = state.loop;
+        }
+        add_button(L"transport.ab", core::tr(L"Loop A-B"), transport_.marker_rect(),
+                   state.loaded);
+        add_button(L"transport.audio", core::tr(L"Audio track"), transport_.audio_rect(),
+                   state.has_audio || !state.audio_tracks.empty());
+        add_button(L"transport.subtitles", core::tr(L"Subtitles"),
+                   transport_.subtitles_rect(), !state.subtitle_tracks.empty());
+        add_button(L"transport.fullscreen",
+                   core::tr(state.fullscreen ? L"Exit fullscreen" : L"Fullscreen"),
+                   transport_.fullscreen_rect());
+    }
+
+    if (!fullscreen_ && info_visible_ && tab != nullptr) {
+        const D2D1_RECT_F media = MediaRect();
+        const D2D1_RECT_F info = D2D1::RectF(media.right, media.top, renderer_.width(),
+                                             ContentRect().bottom);
+        if (add(L"info", core::tr(L"Info"), ui::UiaRole::Text, info)) {
+            elements.back().help = core::tr(L"Metadata");
+            elements.back().focusable = false;
+        }
+    }
+
+    if (!fullscreen_) {
+        std::wstring status = status_message_;
+        if (status.empty() && tab != nullptr) {
+            status = tab->title;
+        }
+        if (add(L"status", status.empty() ? std::wstring(kWindowTitle) : status,
+                ui::UiaRole::Text,
+                D2D1::RectF(0.0f, renderer_.height() - ui::kStatusBarHeight,
+                            renderer_.width(), renderer_.height()))) {
+            elements.back().focusable = false;
+        }
+    }
+
+    return elements;
+}
+
+void MainWindow::InvokeUia(std::wstring_view key) {
+    if (key == L"title.minimize") {
+        ShowWindow(window_, SW_MINIMIZE);
+        return;
+    }
+    if (key == L"title.maximize") {
+        ShowWindow(window_, IsZoomed(window_) != FALSE ? SW_RESTORE : SW_MAXIMIZE);
+        return;
+    }
+    if (key == L"title.close") {
+        PostMessageW(window_, WM_CLOSE, 0, 0);
+        return;
+    }
+    if (key == L"tab.new") {
+        OpenFileDialog(true);
+        return;
+    }
+    if (key.starts_with(L"tabclose:")) {
+        const std::wstring_view path = key.substr(9);
+        for (std::size_t index = 0; index < tabs_.size(); ++index) {
+            if (tabs_[index].path == path) {
+                CloseTab(index);
+                return;
+            }
+        }
+        return;
+    }
+    if (key.starts_with(L"tab:")) {
+        const std::wstring_view path = key.substr(4);
+        for (std::size_t index = 0; index < tabs_.size(); ++index) {
+            if (tabs_[index].path == path) {
+                ActivateTab(index);
+                return;
+            }
+        }
+        return;
+    }
+    if (key.starts_with(L"grid:")) {
+        GoToFile(std::wstring(key.substr(5)));
+        return;
+    }
+    if (key == L"empty.open" || key == L"error.open") {
+        OpenFileDialog(false);
+        return;
+    }
+    if (key == L"toolbar.open") {
+        RunToolbarAction(ToolbarAction::Open);
+    } else if (key == L"toolbar.previous") {
+        RunToolbarAction(ToolbarAction::Previous);
+    } else if (key == L"toolbar.next") {
+        RunToolbarAction(ToolbarAction::Next);
+    } else if (key == L"toolbar.grid") {
+        RunToolbarAction(ToolbarAction::ToggleGrid);
+    } else if (key == L"toolbar.fit") {
+        RunToolbarAction(ToolbarAction::Fit);
+    } else if (key == L"toolbar.actual") {
+        RunToolbarAction(ToolbarAction::ActualSize);
+    } else if (key == L"toolbar.rotate") {
+        RunToolbarAction(ToolbarAction::Rotate);
+    } else if (key == L"toolbar.slideshow") {
+        RunToolbarAction(ToolbarAction::ToggleSlideshow);
+    } else if (key == L"toolbar.info") {
+        RunToolbarAction(ToolbarAction::ToggleInfo);
+    } else if (key == L"toolbar.more") {
+        RunToolbarAction(ToolbarAction::More);
+    } else if (key == L"toolbar.reveal") {
+        RunToolbarAction(ToolbarAction::Reveal);
+    } else if (key == L"transport.play") {
+        TogglePlayback();
+    } else if (key == L"transport.stepback") {
+        if (PlayerUsable()) {
+            player_.FrameStep(false);
+            InvalidateAll();
+        }
+    } else if (key == L"transport.stepforward") {
+        if (PlayerUsable()) {
+            player_.FrameStep(true);
+            InvalidateAll();
+        }
+    } else if (key == L"transport.ab") {
+        CycleAbLoop();
+    } else if (key == L"transport.audio") {
+        transport_.OpenAudioPopup();
+        InvalidateAll();
+    } else if (key == L"transport.subtitles") {
+        transport_.OpenSubtitlePopup();
+        InvalidateAll();
+    } else if (key == L"transport.fullscreen") {
+        ToggleFullscreen();
+    }
+}
+
+void MainWindow::SetUiaValue(std::wstring_view key, double value) {
+    if (key == L"waveform" || key == L"transport.timeline") {
+        SeekPlayerTo(value, true);
+        return;
+    }
+    if (key == L"transport.volume") {
+        SetActiveVolume(value);
+        return;
+    }
+    if (key == L"transport.speed") {
+        if (std::abs(value) < 0.05) {
+            return;
+        }
+        SetActiveSpeed(value);
+    }
+}
+
+void MainWindow::SetUiaToggle(std::wstring_view key, bool value) {
+    if (key == L"transport.loop") {
+        SetActiveLoop(value);
+        return;
+    }
+    if (key == L"transport.mute" && PlayerUsable()) {
+        player_.SetMuted(value);
+        InvalidateAll();
+    }
+}
+
+void MainWindow::FocusUia(std::wstring_view key) {
+    uia_focus_key_ = std::wstring(key);
+    if (key.starts_with(L"tab:")) {
+        const std::wstring_view path = key.substr(4);
+        for (std::size_t index = 0; index < tabs_.size(); ++index) {
+            if (tabs_[index].path == path) {
+                ActivateTab(index);
+                break;
+            }
+        }
+    } else if (key.starts_with(L"grid:")) {
+        GoToFile(std::wstring(key.substr(5)));
+    }
+    SetFocus(window_);
+    InvalidateAll();
 }
 
 D2D1_RECT_F MainWindow::ContentRect() const {

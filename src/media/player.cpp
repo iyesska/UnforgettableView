@@ -230,6 +230,7 @@ bool Player::Initialize(HWND video_window, std::wstring& error) {
     option("audio-client-name", "UnforgettableView");
     option("resume-playback", "no");
     option("save-position-on-quit", "no");
+    option("cache", "yes");
     option("sub-auto", "fuzzy");
     option("audio-file-auto", "fuzzy");
     option("volume-max", "100");
@@ -284,7 +285,7 @@ std::wstring Player::mpv_version() const {
     return core::utf8_to_wide(client_version_);
 }
 
-void Player::Load(const std::wstring& path, double start_seconds) {
+void Player::Load(const std::wstring& path, double start_seconds, double speed) {
     if (handle_ == nullptr) {
         return;
     }
@@ -293,11 +294,34 @@ void Player::Load(const std::wstring& path, double start_seconds) {
         return;
     }
 
+    if (speed > -0.01 && speed < 0.01) {
+        speed = 1.0;
+    }
+    const bool backward = speed < 0.0;
+    const double magnitude = std::clamp(std::abs(speed), 0.01, 100.0);
+    // Reverse playback must start with software decoding: with a hardware
+    // decoder mpv resumes near the previous keyframe instead of the requested
+    // position, and the reverse pipeline can stall.
+    api_->set_property_string(handle_, "hwdec", backward ? "no" : "auto-safe");
+    api_->set_property_string(handle_, "play-direction", backward ? "backward" : "forward");
+    set_property_double("speed", magnitude);
+
     loaded_ = false;
     eof_ = false;
-    pending_seek_ = std::max(0.0, start_seconds);
+    // mpv applies --start to the next file; never leave a stale value behind.
+    wchar_t buffer[64]{};
+    if (start_seconds > 0.0) {
+        std::swprintf(buffer, std::size(buffer), L"%.3f", start_seconds);
+        const std::string start_text = core::wide_to_utf8(buffer);
+        api_->set_property_string(handle_, "start", start_text.c_str());
+    } else {
+        // In reverse, an unset start begins at the end of the file.
+        api_->set_property_string(handle_, "start", backward ? "none" : "0");
+    }
+    current_path_ = path;
+    snapshot_.speed = backward ? -magnitude : magnitude;
     snapshot_.error.clear();
-    snapshot_.position = 0.0;
+    snapshot_.position = std::max(0.0, start_seconds);
     snapshot_.duration = 0.0;
     audio_tracks_.clear();
     subtitle_tracks_.clear();
@@ -341,11 +365,6 @@ void Player::Pump() {
             eof_ = false;
             tracks_dirty_ = true;
             chapters_dirty_ = true;
-            if (pending_seek_ > 0.0) {
-                const double target = pending_seek_;
-                pending_seek_ = 0.0;
-                SeekAbsolute(target);
-            }
             break;
         case MPV_EVENT_END_FILE: {
             const auto* end = static_cast<const mpv_event_end_file*>(event->data);
@@ -434,8 +453,14 @@ void Player::SeekAbsolute(double seconds, bool exact) {
     wchar_t buffer[64]{};
     std::swprintf(buffer, std::size(buffer), L"%.3f", seconds);
     const std::string text = core::wide_to_utf8(buffer);
-    const char* arguments[] = { "seek", text.c_str(), exact ? "absolute+exact" : "absolute+keyframes",
-                                nullptr };
+    // Backward playback needs an explicit hr-seek, otherwise mpv's demuxer
+    // rounds the seek the wrong way and playback stalls at the target.
+    std::string flags = exact ? "absolute+exact" : "absolute+keyframes";
+    const std::string direction = get_utf8("play-direction");
+    if (exact && (direction == "backward" || direction == "-")) {
+        flags += "+hr-seek";
+    }
+    const char* arguments[] = { "seek", text.c_str(), flags.c_str(), nullptr };
     api_->command(handle_, arguments);
     snapshot_.position = seconds;
 }
@@ -447,7 +472,12 @@ void Player::SeekRelative(double delta) {
     wchar_t buffer[64]{};
     std::swprintf(buffer, std::size(buffer), L"%.3f", delta);
     const std::string text = core::wide_to_utf8(buffer);
-    const char* arguments[] = { "seek", text.c_str(), "relative+exact", nullptr };
+    std::string flags = "relative+exact";
+    const std::string direction = get_utf8("play-direction");
+    if (direction == "backward" || direction == "-") {
+        flags += "+hr-seek";
+    }
+    const char* arguments[] = { "seek", text.c_str(), flags.c_str(), nullptr };
     api_->command(handle_, arguments);
 }
 
@@ -458,9 +488,36 @@ void Player::SetSpeed(double speed) {
     if (speed > -0.01 && speed < 0.01) {
         speed = 1.0;
     }
-    speed = std::clamp(speed, -16.0, 16.0);
-    set_property_double("speed", speed);
-    snapshot_.speed = speed;
+    const bool backward = speed < 0.0;
+    const double magnitude = std::clamp(std::abs(speed), 0.01, 100.0);
+    const std::string previous = get_utf8("play-direction");
+    const bool was_backward = previous == "backward" || previous == "-";
+    double position = 0.0;
+    (void)get_double("time-pos", position);
+    // Modern mpv keeps speed positive and reverses direction separately.
+    api_->set_property_string(handle_, "play-direction", backward ? "backward" : "forward");
+    set_property_double("speed", magnitude);
+    if (backward != was_backward) {
+        double target = position;
+        if (backward) {
+            double duration = 0.0;
+            const bool has_duration = get_double("duration", duration);
+            // Reversing at the very start or at the end has no useful range to
+            // play; use mpv's own "start at the end" behavior in both cases.
+            if (target < 0.05 || (has_duration && target >= duration - 0.05)) {
+                target = 0.0;
+            }
+        }
+        if (snapshot_.has_video && !current_path_.empty()) {
+            // mpv cannot switch video direction in place: the pipeline stalls
+            // after the internal hr-seek. Reloading with the direction already
+            // set starts a clean reverse pipeline.
+            Load(current_path_, target, speed);
+        } else if (target > 0.0) {
+            SeekAbsolute(target, true);
+        }
+    }
+    snapshot_.speed = backward ? -magnitude : magnitude;
 }
 
 void Player::SetVolume(double volume) {
@@ -754,8 +811,10 @@ void Player::update_snapshot() {
     if (get_double("duration", value)) {
         snapshot_.duration = value;
     }
+    const std::string direction = get_utf8("play-direction");
+    const bool backward = direction == "backward" || direction == "-";
     if (get_double("speed", value)) {
-        snapshot_.speed = value;
+        snapshot_.speed = backward ? -value : value;
     }
     if (get_double("volume", value)) {
         snapshot_.volume = value;
@@ -784,7 +843,7 @@ void Player::update_snapshot() {
     snapshot_.loaded = loaded_;
     snapshot_.playing = loaded_ && !paused && !snapshot_.eof;
     snapshot_.ready = true;
-    if (loaded_ && pending_seek_ == 0.0) {
+    if (loaded_) {
         snapshot_.chapters = chapters_;
     }
 }

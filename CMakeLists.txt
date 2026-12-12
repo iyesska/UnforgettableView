@@ -71,6 +71,8 @@ set(UF_SOURCES
     src/ui/components/toolbar.cpp
     src/ui/components/transport_bar.cpp
 
+    src/ui/accessibility/uia_provider.cpp
+
     src/ui/rendering/icons.cpp
     src/ui/rendering/renderer.cpp
 
@@ -118,6 +120,7 @@ target_link_libraries(UnforgettableView PRIVATE
     windowscodecs
     uxtheme
     shcore
+    uiautomationcore
 )
 
 if(MSVC)

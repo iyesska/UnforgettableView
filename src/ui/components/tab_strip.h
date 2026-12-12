@@ -42,6 +42,9 @@ public:
     [[nodiscard]] std::size_t active() const noexcept;
     [[nodiscard]] D2D1_RECT_F bounds() const noexcept;
     [[nodiscard]] bool contains_point(float x, float y) const;
+    [[nodiscard]] D2D1_RECT_F tab_rect(std::size_t index) const;
+    [[nodiscard]] D2D1_RECT_F close_rect(std::size_t index) const;
+    [[nodiscard]] D2D1_RECT_F new_tab_rect() const;
 
 private:
     enum class Hit {

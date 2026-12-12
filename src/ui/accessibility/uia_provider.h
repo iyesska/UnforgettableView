@@ -1,0 +1,77 @@
+#pragma once
+
+#include <windows.h>
+
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace uf::ui {
+
+/// What a UI Automation element represents. The role decides the control type,
+/// the supported patterns and which properties are reported.
+enum class UiaRole {
+    Button,
+    Toggle,
+    Slider,
+    TabItem,
+    ListItem,
+    Pane,
+    Text,
+};
+
+/// One node in the snapshot that the main window publishes to UI Automation.
+/// Bounds are in physical screen pixels; keys are stable across relayouts so a
+/// stale provider can never act on a different file.
+struct UiaElement {
+    std::wstring key;
+    std::wstring name;
+    std::wstring automation_id;
+    std::wstring help;
+    UiaRole role = UiaRole::Pane;
+    RECT bounds{};
+    bool enabled = true;
+    bool focusable = true;
+    bool has_focus = false;
+    bool offscreen = false;
+    bool selected = false;
+    bool toggled = false;
+    double value = 0.0;
+    double minimum = 0.0;
+    double maximum = 0.0;
+    double step = 1.0;
+    double large_step = 10.0;
+};
+
+/// Server-side UI Automation provider for the custom Direct2D interface. The
+/// main window supplies a snapshot and the callbacks that implement Invoke,
+/// Toggle and RangeValue; the provider owns the COM plumbing and lifetime.
+class UiaProvider {
+public:
+    using Snapshot = std::function<std::vector<UiaElement>()>;
+    using Invoke = std::function<void(std::wstring_view)>;
+    using SetValue = std::function<void(std::wstring_view, double)>;
+    using SetToggle = std::function<void(std::wstring_view, bool)>;
+    using Focus = std::function<void(std::wstring_view)>;
+
+    UiaProvider();
+    ~UiaProvider();
+
+    UiaProvider(const UiaProvider&) = delete;
+    UiaProvider& operator=(const UiaProvider&) = delete;
+
+    [[nodiscard]] bool Initialize(HWND window, Snapshot snapshot, Invoke invoke,
+                                  SetValue set_value, SetToggle set_toggle, Focus focus);
+    void Detach();
+    [[nodiscard]] LRESULT HandleGetObject(WPARAM wparam, LPARAM lparam);
+
+    /// Announces the current status line to screen readers.
+    void NotifyLiveRegion();
+
+private:
+    struct Impl;
+    std::shared_ptr<Impl> impl_;
+};
+
+} // namespace uf::ui

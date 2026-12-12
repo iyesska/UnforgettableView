@@ -69,7 +69,7 @@ public:
     [[nodiscard]] const PlayerSnapshot& state() const noexcept;
     [[nodiscard]] std::wstring mpv_version() const;
 
-    void Load(const std::wstring& path, double start_seconds = 0.0);
+    void Load(const std::wstring& path, double start_seconds = 0.0, double speed = 1.0);
     void Stop();
     void Pump();
 
@@ -124,7 +124,7 @@ private:
     bool loaded_ = false;
     bool eof_ = false;
     bool loop_ = false;
-    double pending_seek_ = 0.0;
+    std::wstring current_path_;
     std::string client_version_;
 };
 
