@@ -1,6 +1,7 @@
 #include "media/image.h"
 
 #include "core/text/localization.h"
+#include "core/text/utf8.h"
 
 #include <windows.h>
 #include <wincodec.h>
@@ -10,7 +11,17 @@
 #include <cmath>
 #include <cstring>
 #include <cwctype>
+#include <memory>
 #include <string>
+
+#if UF_HAVE_FFMPEG
+extern "C" {
+#include <libavcodec/avcodec.h>
+#include <libavformat/avformat.h>
+#include <libavutil/pixdesc.h>
+#include <libswscale/swscale.h>
+}
+#endif
 
 using Microsoft::WRL::ComPtr;
 
@@ -131,6 +142,146 @@ bool has_alpha_for_extension(const std::wstring& path) {
            extension == L"svg";
 }
 
+#if UF_HAVE_FFMPEG
+
+struct FormatCloser {
+    void operator()(AVFormatContext* format) const {
+        if (format != nullptr) {
+            avformat_close_input(&format);
+        }
+    }
+};
+
+struct CodecCloser {
+    void operator()(AVCodecContext* codec) const { avcodec_free_context(&codec); }
+};
+
+struct FrameCloser {
+    void operator()(AVFrame* frame) const { av_frame_free(&frame); }
+};
+
+struct PacketCloser {
+    void operator()(AVPacket* packet) const { av_packet_free(&packet); }
+};
+
+/// Decodes still images WIC has no codec for (RAW, HEIC, AVIF, JXL...) through
+/// the FFmpeg build we already ship. Uses the same premultiplied BGRA layout as
+/// the WIC path so the renderer does not care which decoder produced it.
+bool decode_image_ffmpeg(const std::wstring& path, std::uint32_t max_dimension,
+                         ImageData& result) {
+    const std::string utf8 = core::wide_to_utf8(path);
+    if (utf8.empty()) {
+        return false;
+    }
+
+    AVFormatContext* raw_format = nullptr;
+    if (avformat_open_input(&raw_format, utf8.c_str(), nullptr, nullptr) < 0) {
+        return false;
+    }
+    std::unique_ptr<AVFormatContext, FormatCloser> format(raw_format);
+    if (avformat_find_stream_info(format.get(), nullptr) < 0) {
+        return false;
+    }
+    const int stream_index =
+        av_find_best_stream(format.get(), AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
+    if (stream_index < 0) {
+        return false;
+    }
+    AVStream* stream = format->streams[stream_index];
+    const AVCodec* decoder = avcodec_find_decoder(stream->codecpar->codec_id);
+    if (decoder == nullptr) {
+        return false;
+    }
+    std::unique_ptr<AVCodecContext, CodecCloser> codec(avcodec_alloc_context3(decoder));
+    if (!codec || avcodec_parameters_to_context(codec.get(), stream->codecpar) < 0 ||
+        avcodec_open2(codec.get(), decoder, nullptr) < 0) {
+        return false;
+    }
+
+    std::unique_ptr<AVFrame, FrameCloser> frame(av_frame_alloc());
+    std::unique_ptr<AVPacket, PacketCloser> packet(av_packet_alloc());
+    if (!frame || !packet) {
+        return false;
+    }
+
+    bool got_frame = false;
+    while (!got_frame) {
+        const int read = av_read_frame(format.get(), packet.get());
+        if (read < 0) {
+            break;
+        }
+        if (packet->stream_index == stream_index) {
+            if (avcodec_send_packet(codec.get(), packet.get()) >= 0 &&
+                avcodec_receive_frame(codec.get(), frame.get()) >= 0) {
+                got_frame = true;
+            }
+        }
+        av_packet_unref(packet.get());
+    }
+    if (!got_frame) {
+        avcodec_send_packet(codec.get(), nullptr);
+        if (avcodec_receive_frame(codec.get(), frame.get()) < 0) {
+            return false;
+        }
+    }
+    if (frame->width <= 0 || frame->height <= 0 || frame->format < 0) {
+        return false;
+    }
+
+    const auto source_format = static_cast<AVPixelFormat>(frame->format);
+    int width = frame->width;
+    int height = frame->height;
+    if (max_dimension > 0 &&
+        (static_cast<std::uint32_t>(width) > max_dimension ||
+         static_cast<std::uint32_t>(height) > max_dimension)) {
+        const double scale = static_cast<double>(max_dimension) /
+                             static_cast<double>(std::max(width, height));
+        width = std::max(1, static_cast<int>(std::lround(width * scale)));
+        height = std::max(1, static_cast<int>(std::lround(height * scale)));
+    }
+
+    SwsContext* sws = sws_getContext(frame->width, frame->height, source_format, width, height,
+                                     AV_PIX_FMT_BGRA, SWS_BILINEAR, nullptr, nullptr, nullptr);
+    if (sws == nullptr) {
+        return false;
+    }
+
+    result.width = static_cast<std::uint32_t>(width);
+    result.height = static_cast<std::uint32_t>(height);
+    result.stride = result.width * 4;
+    result.pixels.resize(static_cast<std::size_t>(result.stride) * result.height);
+    std::uint8_t* destination[4] = { result.pixels.data(), nullptr, nullptr, nullptr };
+    const int destination_stride[4] = { static_cast<int>(result.stride), 0, 0, 0 };
+    sws_scale(sws, frame->data, frame->linesize, 0, frame->height, destination,
+              destination_stride);
+    sws_freeContext(sws);
+
+    const AVPixFmtDescriptor* descriptor = av_pix_fmt_desc_get(source_format);
+    const bool has_alpha =
+        descriptor != nullptr && (descriptor->flags & AV_PIX_FMT_FLAG_ALPHA) != 0;
+    result.has_alpha = has_alpha;
+    for (std::size_t index = 0; index < result.pixels.size(); index += 4) {
+        const std::uint32_t alpha = result.pixels[index + 3];
+        if (!has_alpha) {
+            result.pixels[index + 3] = 255;
+        } else if (alpha == 0) {
+            result.pixels[index + 0] = 0;
+            result.pixels[index + 1] = 0;
+            result.pixels[index + 2] = 0;
+        } else if (alpha < 255) {
+            result.pixels[index + 0] =
+                static_cast<std::uint8_t>(result.pixels[index + 0] * alpha / 255);
+            result.pixels[index + 1] =
+                static_cast<std::uint8_t>(result.pixels[index + 1] * alpha / 255);
+            result.pixels[index + 2] =
+                static_cast<std::uint8_t>(result.pixels[index + 2] * alpha / 255);
+        }
+    }
+    return true;
+}
+
+#endif // UF_HAVE_FFMPEG
+
 } // namespace
 
 ImageData decode_image(const std::wstring& path, std::uint32_t max_dimension) {
@@ -154,6 +305,13 @@ ImageData decode_image(const std::wstring& path, std::uint32_t max_dimension) {
         path.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand,
         decoder.GetAddressOf());
     if (FAILED(status) || !decoder) {
+#if UF_HAVE_FFMPEG
+        if (decode_image_ffmpeg(path, max_dimension, result)) {
+            result.ok = true;
+            result.error.clear();
+            return result;
+        }
+#endif
         result.error = core::tr(L"Unsupported format.");
         return result;
     }
