@@ -227,6 +227,14 @@ const std::unordered_map<std::wstring_view, const wchar_t*> kSpanish{
     { L"MPEG transport stream", L"Flujo de transporte MPEG" },
     { L"Unknown", L"Desconocido" },
     { L"{} file", L"Archivo {}" },
+    { L"Del", L"Supr" },
+    { L"Enter a file name.", L"Escribe un nombre de archivo." },
+    { L"The file name is not valid.", L"El nombre del archivo no es válido." },
+    { L"The file name contains characters that aren't allowed.",
+      L"El nombre contiene caracteres no permitidos." },
+    { L"The file could not be moved to the Recycle Bin.",
+      L"No se pudo mover el archivo a la Papelera de reciclaje." },
+    { L"The name is used in this folder only.", L"El nombre solo se usa en esta carpeta." },
 };
 
 } // namespace

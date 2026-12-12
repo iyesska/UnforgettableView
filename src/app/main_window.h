@@ -4,6 +4,8 @@
 #include "core/filesystem/folder_scanner.h"
 #include "core/filesystem/media_types.h"
 #include "core/storage/settings.h"
+#include "app/input_dialog.h"
+#include "app/menu_window.h"
 #include "media/image.h"
 #include "media/image_loader.h"
 #include "media/metadata.h"
@@ -173,6 +175,16 @@ private:
     void NextSlideshowFrame();
     void GoToFile(const std::wstring& path);
     void ShowInExplorer(const std::wstring& path);
+    void OpenMoreMenu();
+    void OpenMediaContextMenu(D2D1_POINT_2F point);
+    void HandleViewCommand(int command);
+    void BeginRenameActiveFile();
+    void ConfirmDeleteActiveFile();
+    [[nodiscard]] std::wstring RenameActiveFileTo(const std::wstring& name);
+    void DeleteActiveFile();
+    void CopyActivePathToClipboard();
+    void OpenActiveFileWith();
+    [[nodiscard]] std::vector<MenuItem> BuildFileMenu() const;
 
     void SaveSession();
     void RestoreSession();
@@ -209,6 +221,8 @@ private:
     TabStrip tab_strip_;
     Toolbar toolbar_;
     TransportBar transport_;
+    MenuWindow menu_;
+    InputDialog dialog_;
     core::Settings settings_;
     std::wstring settings_path_;
     StartupOptions options_;
@@ -293,6 +307,7 @@ private:
     DWORD restore_ex_style_ = 0;
 
     bool mouse_tracking_ = false;
+    bool suppress_context_menu_ = false;
     bool dragging_media_ = false;
     bool media_click_pending_ = false;
     bool media_double_click_ = false;

@@ -1,6 +1,9 @@
 #include "app/main_window.h"
 
 #include "app/app_resources.h"
+#include "app/commands.h"
+#include "app/input_dialog.h"
+#include "app/menu_window.h"
 #include "core/filesystem/media_types.h"
 #include "core/text/format.h"
 #include "core/text/localization.h"
@@ -8,7 +11,6 @@
 #include "platform/windows/win32_error.h"
 #include "ui/rendering/icons.h"
 #include "ui/rendering/surfaces.h"
-
 #include <windows.h>
 #include <commctrl.h>
 #include <commdlg.h>
@@ -200,6 +202,8 @@ bool has_visible_extension(const std::wstring& path) {
 MainWindow::MainWindow() = default;
 
 MainWindow::~MainWindow() {
+    dialog_.Shutdown();
+    menu_.Shutdown();
     player_.Shutdown();
     image_loader_.Stop();
     metadata_loader_.Stop();
@@ -332,6 +336,15 @@ bool MainWindow::Initialize(std::wstring& error) {
     register_gdi_fonts_once();
     ApplyTheme();
     ApplyLanguage();
+    if (!menu_.Initialize(instance_, window_, error)) {
+        return false;
+    }
+    menu_.SetCallback([this](int command) { HandleViewCommand(command); });
+    menu_.SetTheme(theme_);
+    if (!dialog_.Initialize(instance_, window_, error)) {
+        return false;
+    }
+    dialog_.SetTheme(theme_);
 
     title_bar_.SetCallbacks({
         [this] { ShowWindow(window_, SW_MINIMIZE); },
@@ -378,6 +391,7 @@ bool MainWindow::Initialize(std::wstring& error) {
                 ToggleInfo();
                 break;
             case ToolbarAction::More:
+                OpenMoreMenu();
                 break;
             case ToolbarAction::Reveal: {
                 const Tab* tab = ActiveTab();
@@ -506,6 +520,16 @@ bool MainWindow::OnKeyDown(WPARAM key) {
     const bool alt = (GetKeyState(VK_MENU) & 0x8000) != 0;
     const Tab* tab = ActiveTab();
 
+    if (menu_.open()) {
+        if (menu_.HandleKey(static_cast<UINT>(key))) {
+            InvalidateAll();
+            return true;
+        }
+        menu_.Close();
+        InvalidateAll();
+        return true;
+    }
+
     if (ctrl) {
         switch (key) {
         case 'O':
@@ -542,21 +566,7 @@ bool MainWindow::OnKeyDown(WPARAM key) {
         }
         case 'C':
             if (shift && tab != nullptr) {
-                if (OpenClipboard(window_) != FALSE) {
-                    EmptyClipboard();
-                    const std::size_t bytes = (tab->path.size() + 1) * sizeof(wchar_t);
-                    HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, bytes);
-                    if (memory != nullptr) {
-                        void* destination = GlobalLock(memory);
-                        if (destination != nullptr) {
-                            std::memcpy(destination, tab->path.c_str(), bytes);
-                            GlobalUnlock(memory);
-                            SetClipboardData(CF_UNICODETEXT, memory);
-                        }
-                    }
-                    CloseClipboard();
-                    ShowStatus(core::tr(L"Copied path"));
-                }
+                CopyActivePathToClipboard();
                 return true;
             }
             return false;
@@ -662,12 +672,23 @@ bool MainWindow::OnKeyDown(WPARAM key) {
             return true;
         }
         return false;
+    case VK_F2:
+        if (tab != nullptr && !dialog_.open()) {
+            BeginRenameActiveFile();
+            return true;
+        }
+        return false;
+    case VK_DELETE:
+        if (tab != nullptr && !dialog_.open()) {
+            ConfirmDeleteActiveFile();
+            return true;
+        }
+        return false;
     case VK_ESCAPE:
         if (fullscreen_) {
             ExitFullscreen();
             return true;
-        }
-        if (grid_visible_) {
+        }        if (grid_visible_) {
             ToggleGrid();
             return true;
         }
@@ -914,6 +935,7 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
     case WM_ACTIVATE:
         active_ = LOWORD(wparam) != WA_INACTIVE;
         if (!active_) {
+            menu_.Close();
             title_bar_.OnMouseLeave();
             tab_strip_.OnMouseLeave();
             toolbar_.OnMouseLeave();
@@ -1139,8 +1161,33 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
         break;
     }
 
+    case WM_RBUTTONDOWN:
+        if (menu_.open()) {
+            menu_.Close();
+            suppress_context_menu_ = true;
+            InvalidateAll();
+        }
+        return 0;
+    case WM_RBUTTONUP: {
+        if (suppress_context_menu_) {
+            suppress_context_menu_ = false;
+            return 0;
+        }
+        const D2D1_POINT_2F point = ClientToDip(lparam);
+        if (!tabs_.empty() && !transport_.popup_open() &&
+            ui::contains(ContentRect(), point.x, point.y)) {
+            OpenMediaContextMenu(point);
+        }
+        return 0;
+    }
+
     case WM_LBUTTONDOWN: {
         SetFocus(window_);
+        if (menu_.open()) {
+            menu_.Close();
+            InvalidateAll();
+            return 0;
+        }
         const D2D1_POINT_2F point = ClientToDip(lparam);
         const bool over_transport =
             TransportVisible() &&
@@ -1322,6 +1369,11 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
     }
 
     case WM_MOUSEWHEEL: {
+        if (menu_.open()) {
+            menu_.Close();
+            InvalidateAll();
+            return 0;
+        }
         POINT screen{ GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam) };
         ScreenToClient(window_, &screen);
         const float scale = DipScale();
@@ -1435,6 +1487,7 @@ void MainWindow::Layout() {
     if (!initialized_) {
         return;
     }
+    menu_.Close();
     const float width = renderer_.width();
     title_bar_.Layout(D2D1::RectF(0.0f, 0.0f, width, ui::kTitleBarHeight));
     const float tabs_right = std::max(ui::kTitleBarTabsLeft + 40.0f,
@@ -2404,6 +2457,8 @@ void MainWindow::PaintFocusRing(D2D1_RECT_F rect, bool visible) {
 void MainWindow::ApplyTheme() {
     const bool light = !UseDarkTheme();
     theme_ = ui::make_theme(light, platform::system_uses_high_contrast());
+    menu_.SetTheme(theme_);
+    dialog_.SetTheme(theme_);
     if (window_ != nullptr) {
         BOOL dark = theme_.dark ? TRUE : FALSE;
         DwmSetWindowAttribute(window_, 20, &dark, sizeof(dark));
@@ -3454,6 +3509,184 @@ void MainWindow::ShowInExplorer(const std::wstring& path) {
         const std::wstring folder = core::parent_path(path);
         ShellExecuteW(window_, L"open", folder.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
     }
+}
+
+std::vector<MenuItem> MainWindow::BuildFileMenu() const {
+    const Tab* tab = ActiveTab();
+    const bool has_file = tab != nullptr && !tab->path.empty();
+    return {
+        { static_cast<int>(ViewCommand::Rename), core::tr(L"Rename"), L"F2", false, false,
+          has_file },
+        { static_cast<int>(ViewCommand::MoveToRecycleBin), core::tr(L"Move to Recycle Bin"),
+          core::tr(L"Del"), true, false, has_file },
+        { static_cast<int>(ViewCommand::ShowInExplorer), core::tr(L"Show in Explorer"),
+          L"Ctrl+E", false, true, has_file },
+        { static_cast<int>(ViewCommand::OpenWith), core::tr(L"Open with"), L"", false, false,
+          has_file },
+        { static_cast<int>(ViewCommand::CopyPath), core::tr(L"Copy path"), L"Ctrl+Shift+C",
+          false, true, has_file },
+    };
+}
+
+void MainWindow::OpenMoreMenu() {
+    const D2D1_RECT_F anchor = toolbar_.action_rect(ToolbarAction::More);
+    if (rect_width(anchor) <= 0.0f) {
+        return;
+    }
+    menu_.SetTheme(theme_);
+    menu_.Open(BuildFileMenu(), D2D1::Point2F(anchor.left, anchor.bottom + 6.0f));
+}
+
+void MainWindow::OpenMediaContextMenu(D2D1_POINT_2F point) {
+    if (tabs_.empty()) {
+        return;
+    }
+    menu_.SetTheme(theme_);
+    menu_.Open(BuildFileMenu(), point);
+}
+
+void MainWindow::HandleViewCommand(int command) {
+    switch (static_cast<ViewCommand>(command)) {
+    case ViewCommand::Rename:
+        BeginRenameActiveFile();
+        break;
+    case ViewCommand::MoveToRecycleBin:
+        ConfirmDeleteActiveFile();
+        break;
+    case ViewCommand::ShowInExplorer: {
+        const Tab* tab = ActiveTab();
+        if (tab != nullptr) {
+            ShowInExplorer(tab->path);
+        }
+        break;
+    }
+    case ViewCommand::OpenWith:
+        OpenActiveFileWith();
+        break;
+    case ViewCommand::CopyPath:
+        CopyActivePathToClipboard();
+        break;
+    }
+}
+
+void MainWindow::BeginRenameActiveFile() {
+    const Tab* tab = ActiveTab();
+    if (tab == nullptr) {
+        return;
+    }
+    dialog_.SetTheme(theme_);
+    const std::wstring name = core::file_name(tab->path);
+    dialog_.ShowRename(name, [this](const std::wstring& new_name) {
+        return RenameActiveFileTo(new_name);
+    });
+}
+
+std::wstring MainWindow::RenameActiveFileTo(const std::wstring& name) {
+    Tab* tab = ActiveTab();
+    if (tab == nullptr) {
+        return core::tr(L"The file could not be renamed.");
+    }
+    if (name.find_first_of(L"\\/:*?\"<>|") != std::wstring::npos) {
+        return core::tr(L"The file name contains characters that aren't allowed.");
+    }
+    if (name == L"." || name == L"..") {
+        return core::tr(L"The file name is not valid.");
+    }
+    const std::wstring folder = core::parent_path(tab->path);
+    const std::wstring new_path = join_path(folder, name);
+    if (paths_equal(new_path, tab->path)) {
+        return {};
+    }
+    if (GetFileAttributesW(new_path.c_str()) != INVALID_FILE_ATTRIBUTES) {
+        return core::tr(L"A file with that name already exists.");
+    }
+    const std::wstring old_path = tab->path;
+    if (MoveFileW(old_path.c_str(), new_path.c_str()) == FALSE) {
+        return core::tr(L"The file could not be renamed.");
+    }
+    for (std::wstring& file : tab->folder_files) {
+        if (paths_equal(file, old_path)) {
+            file = new_path;
+        }
+    }
+    tab->path = new_path;
+    tab->title = name;
+    LoadActiveTab();
+    StartFolderScan();
+    UpdateTabs();
+    UpdateWindowTitle();
+    SaveSession();
+    ShowStatus(core::tr(L"Renamed to {}", { name }));
+    return {};
+}
+
+void MainWindow::ConfirmDeleteActiveFile() {
+    const Tab* tab = ActiveTab();
+    if (tab == nullptr) {
+        return;
+    }
+    const std::wstring name = core::file_name(tab->path);
+    dialog_.SetTheme(theme_);
+    dialog_.ShowConfirm(core::tr(L"Move to Recycle Bin?"),
+                        name + L"\n" + core::tr(L"This file will be moved to the Recycle Bin."),
+                        core::tr(L"Move to Recycle Bin"), true, [this] { DeleteActiveFile(); });
+}
+
+void MainWindow::DeleteActiveFile() {
+    const Tab* tab = ActiveTab();
+    if (tab == nullptr) {
+        return;
+    }
+    std::wstring from = tab->path;
+    from.push_back(L'\0');
+    SHFILEOPSTRUCTW operation{};
+    operation.hwnd = window_;
+    operation.wFunc = FO_DELETE;
+    operation.pFrom = from.c_str();
+    operation.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT;
+    const int result = SHFileOperationW(&operation);
+    if (result != 0 || operation.fAnyOperationsAborted != FALSE) {
+        ShowError(core::tr(L"Move to Recycle Bin"),
+                  core::tr(L"The file could not be moved to the Recycle Bin."));
+        return;
+    }
+    CloseTab(active_tab_);
+    ShowStatus(core::tr(L"Moved to Recycle Bin"));
+    StartFolderScan();
+    SaveSession();
+}
+
+void MainWindow::CopyActivePathToClipboard() {
+    const Tab* tab = ActiveTab();
+    if (tab == nullptr) {
+        return;
+    }
+    if (OpenClipboard(window_) != FALSE) {
+        EmptyClipboard();
+        const std::size_t bytes = (tab->path.size() + 1) * sizeof(wchar_t);
+        HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, bytes);
+        if (memory != nullptr) {
+            void* destination = GlobalLock(memory);
+            if (destination != nullptr) {
+                std::memcpy(destination, tab->path.c_str(), bytes);
+                GlobalUnlock(memory);
+                SetClipboardData(CF_UNICODETEXT, memory);
+            }
+        }
+        CloseClipboard();
+        ShowStatus(core::tr(L"Copied path"));
+    }
+}
+
+void MainWindow::OpenActiveFileWith() {
+    const Tab* tab = ActiveTab();
+    if (tab == nullptr) {
+        return;
+    }
+    OPENASINFO info{};
+    info.pcszFile = tab->path.c_str();
+    info.oaifInFlags = OAIF_ALLOW_REGISTRATION | OAIF_EXEC;
+    SHOpenWithDialog(window_, &info);
 }
 
 void MainWindow::SaveSession() {

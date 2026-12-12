@@ -40,6 +40,8 @@ configure_file("${CMAKE_CURRENT_SOURCE_DIR}/src/app/resources.rc.in" "${UF_RESOU
 set(UF_SOURCES
     src/app/main.cpp
     src/app/main_window.cpp
+    src/app/menu_window.cpp
+    src/app/input_dialog.cpp
 
     src/core/filesystem/folder_scan.cpp
     src/core/filesystem/folder_scanner.cpp

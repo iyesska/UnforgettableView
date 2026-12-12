@@ -240,6 +240,15 @@ D2D1_RECT_F Toolbar::bounds() const noexcept {
     return bounds_;
 }
 
+D2D1_RECT_F Toolbar::action_rect(ToolbarAction action) const noexcept {
+    for (const Button& button : buttons_) {
+        if (button.action == action && button.enabled) {
+            return button.rect;
+        }
+    }
+    return {};
+}
+
 std::wstring Toolbar::tooltip_for(float x, float y) const {
     const std::size_t hit = HitTest(x, y);
     if (hit != static_cast<std::size_t>(-1)) {
