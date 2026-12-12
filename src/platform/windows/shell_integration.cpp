@@ -38,8 +38,8 @@ bool set_value(HKEY key, const wchar_t* name, const std::wstring& value,
 }
 
 bool create_key(HKEY root, const std::wstring& path, HKEY& key) {
-    return RegCreateKeyExW(root, path.c_str(), 0, nullptr, 0, KEY_WRITE, nullptr, &key,
-                           nullptr) == ERROR_SUCCESS;
+    return RegCreateKeyExW(root, path.c_str(), 0, nullptr, 0, KEY_READ | KEY_WRITE, nullptr,
+                           &key, nullptr) == ERROR_SUCCESS;
 }
 
 std::wstring quote(const std::wstring& value) {
@@ -93,6 +93,22 @@ bool extension_default_matches(const std::wstring& extension) {
         type == REG_SZ && _wcsicmp(buffer, kProgId) == 0;
     RegCloseKey(key);
     return matches;
+}
+
+void claim_extension_default(HKEY extension_key) {
+    wchar_t existing[512] = {};
+    DWORD size = sizeof(existing);
+    DWORD type = 0;
+    const LSTATUS status =
+        RegQueryValueExW(extension_key, nullptr, nullptr, &type,
+                         reinterpret_cast<BYTE*>(existing), &size);
+    const bool have_value =
+        (status == ERROR_SUCCESS || status == ERROR_MORE_DATA) && existing[0] != L'\0';
+    // Never overwrite another application's per-user default; adding the ProgID
+    // to OpenWithProgids is enough to appear in the Open with list.
+    if (!have_value || _wcsicmp(existing, kProgId) == 0) {
+        set_value(extension_key, nullptr, kProgId);
+    }
 }
 
 } // namespace
@@ -151,9 +167,7 @@ bool register_shell_integration(const std::wstring& executable,
         const std::wstring classes = L"Software\\Classes\\" + std::wstring(extension);
         HKEY extension_key = nullptr;
         if (create_key(HKEY_CURRENT_USER, classes, extension_key)) {
-            // The legacy default keeps the viewer in the Open With list; a
-            // UserChoice set by the user still wins in Windows 10 and 11.
-            set_value(extension_key, nullptr, kProgId);
+            claim_extension_default(extension_key);
             RegCloseKey(extension_key);
         }
         HKEY open_with = nullptr;

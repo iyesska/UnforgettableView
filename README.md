@@ -91,7 +91,7 @@ viewer for an extension, open **Settings → Apps → Default apps** (the More m
 - **Native and fast.** No browser runtime. The viewer opens with the file and never makes the user wait for chrome.
 - **Real data only.** No placeholder rows, invented counts or controls that do nothing. Loading, empty and error states are real.
 - **Precise playback.** Seeking and frame stepping are the core feature, not an afterthought. Every supported container behaves the same way.
-- **Keyboard first.** Every mouse action has a keyboard path, and every control is reachable and named through UI Automation.
+- **Keyboard first.** Every action has a keyboard path: the menus show the shortcut, the transport stays usable without a mouse and focus never traps the user.
 - **Quiet by default.** No telemetry, no background services, no accounts. Local files only.
 
 ## Documentation

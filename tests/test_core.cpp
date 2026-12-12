@@ -5,8 +5,10 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -42,9 +44,22 @@ int main() {
     CHECK(core::format_duration(0.0) == L"0:00");
     CHECK(core::format_duration(65.4) == L"1:05");
     CHECK(core::format_duration(3661.0) == L"1:01:01");
+    CHECK(core::format_timecode(65.4) == L"1:05");
+    CHECK(core::format_timecode(-3.0) == L"0:00");
     CHECK(core::format_file_size(0) == L"0 B");
     CHECK(core::format_file_size(1536) == L"1.50 KB");
     CHECK(core::format_decimal(2.5, 1) == L"2.5");
+    const std::wstring shortened =
+        core::shorten_path(L"C:\\media\\a-very-long-folder-name\\clip.mp4", 24);
+    CHECK(shortened.size() <= 24);
+    CHECK(shortened.find(L"…") != std::wstring::npos);
+    CHECK(shortened.size() >= 9 && shortened.substr(shortened.size() - 9) == L"\\clip.mp4");
+    CHECK(core::natural_less(L"clip2.mp4", L"clip10.mp4"));
+    CHECK(!core::natural_less(L"clip10.mp4", L"clip2.mp4"));
+    CHECK(core::natural_less(L"Clip2.mp4", L"clip10.mp4"));
+    const auto& extensions = core::supported_extensions();
+    CHECK(std::find(extensions.begin(), extensions.end(), L"mp4") != extensions.end());
+    CHECK(std::find(extensions.begin(), extensions.end(), L"wav") != extensions.end());
 
     core::set_language(core::Language::English);
     CHECK(core::tr(L"Open file") == L"Open file");
@@ -52,7 +67,12 @@ int main() {
     CHECK(core::tr(L"Open file") == L"Abrir archivo");
     CHECK(core::tr(L"Untranslated text") == L"Untranslated text");
     CHECK(core::tr(L"Opened {}", { L"clip.mp4" }) == L"Abierto clip.mp4");
+    CHECK(core::tr(L"Set as default viewer") == L"Establecer como visor predeterminado");
+    CHECK(core::tr(L"Move to Recycle Bin") == L"Mover a la Papelera de reciclaje");
+    CHECK(core::friendly_type_name(L"movie.mp4") == L"Vídeo MP4");
+    CHECK(core::friendly_type_name(L"photo.jpg") == L"Imagen JPEG");
     core::set_language(core::Language::English);
+    CHECK(core::friendly_type_name(L"movie.mp4") == L"MP4 video");
 
     wchar_t temp_directory[MAX_PATH]{};
     GetTempPathW(static_cast<DWORD>(std::size(temp_directory)), temp_directory);
