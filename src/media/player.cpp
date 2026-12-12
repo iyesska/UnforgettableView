@@ -1,6 +1,7 @@
 #include "media/player.h"
 
 #include "core/text/localization.h"
+#include "core/text/utf8.h"
 
 #include <mpv/client.h>
 
@@ -18,37 +19,6 @@
 
 namespace uf::media {
 namespace {
-
-std::string utf8_from_wide(std::wstring_view text) {
-    if (text.empty()) {
-        return {};
-    }
-    const int required = WideCharToMultiByte(CP_UTF8, 0, text.data(),
-                                             static_cast<int>(text.size()), nullptr, 0, nullptr,
-                                             nullptr);
-    if (required <= 0) {
-        return {};
-    }
-    std::string result(static_cast<std::size_t>(required), '\0');
-    WideCharToMultiByte(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), result.data(),
-                        required, nullptr, nullptr);
-    return result;
-}
-
-std::wstring wide_from_utf8(std::string_view text) {
-    if (text.empty()) {
-        return {};
-    }
-    const int required = MultiByteToWideChar(CP_UTF8, 0, text.data(),
-                                             static_cast<int>(text.size()), nullptr, 0);
-    if (required <= 0) {
-        return {};
-    }
-    std::wstring result(static_cast<std::size_t>(required), L'\0');
-    MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), result.data(),
-                        required);
-    return result;
-}
 
 std::wstring executable_directory() {
     std::wstring path(32768, L'\0');
@@ -274,7 +244,7 @@ bool Player::Initialize(HWND video_window, std::wstring& error) {
     const int result = api_->initialize(handle_);
     if (result < 0) {
         error = core::tr(L"The playback engine could not start: {}",
-                         { wide_from_utf8(api_->error_string(result)) });
+                         { core::utf8_to_wide(api_->error_string(result)) });
         api_->terminate_destroy(handle_);
         handle_ = nullptr;
         return false;
@@ -311,14 +281,14 @@ const PlayerSnapshot& Player::state() const noexcept {
 }
 
 std::wstring Player::mpv_version() const {
-    return wide_from_utf8(client_version_);
+    return core::utf8_to_wide(client_version_);
 }
 
 void Player::Load(const std::wstring& path, double start_seconds) {
     if (handle_ == nullptr) {
         return;
     }
-    const std::string utf8 = utf8_from_wide(path);
+    const std::string utf8 = core::wide_to_utf8(path);
     if (utf8.empty()) {
         return;
     }
@@ -338,7 +308,7 @@ void Player::Load(const std::wstring& path, double start_seconds) {
     const char* arguments[] = { "loadfile", utf8.c_str(), "replace", nullptr };
     const int result = api_->command(handle_, arguments);
     if (result < 0) {
-        snapshot_.error = wide_from_utf8(api_->error_string(result));
+        snapshot_.error = core::utf8_to_wide(api_->error_string(result));
     }
 }
 
@@ -382,7 +352,7 @@ void Player::Pump() {
             if (end != nullptr && end->reason == MPV_END_FILE_REASON_ERROR) {
                 loaded_ = false;
                 eof_ = false;
-                std::wstring message = wide_from_utf8(api_->error_string(end->error));
+                std::wstring message = core::utf8_to_wide(api_->error_string(end->error));
                 if (message.empty()) {
                     message = core::tr(L"The file could not be played.");
                 }
@@ -463,7 +433,7 @@ void Player::SeekAbsolute(double seconds, bool exact) {
     }
     wchar_t buffer[64]{};
     std::swprintf(buffer, std::size(buffer), L"%.3f", seconds);
-    const std::string text = utf8_from_wide(buffer);
+    const std::string text = core::wide_to_utf8(buffer);
     const char* arguments[] = { "seek", text.c_str(), exact ? "absolute+exact" : "absolute+keyframes",
                                 nullptr };
     api_->command(handle_, arguments);
@@ -476,7 +446,7 @@ void Player::SeekRelative(double delta) {
     }
     wchar_t buffer[64]{};
     std::swprintf(buffer, std::size(buffer), L"%.3f", delta);
-    const std::string text = utf8_from_wide(buffer);
+    const std::string text = core::wide_to_utf8(buffer);
     const char* arguments[] = { "seek", text.c_str(), "relative+exact", nullptr };
     api_->command(handle_, arguments);
 }
@@ -591,7 +561,7 @@ void Player::AddSubtitle(const std::wstring& path) {
     if (handle_ == nullptr) {
         return;
     }
-    const std::string utf8 = utf8_from_wide(path);
+    const std::string utf8 = core::wide_to_utf8(path);
     if (utf8.empty()) {
         return;
     }
@@ -649,7 +619,7 @@ std::string Player::get_utf8(const char* name) const {
 }
 
 std::wstring Player::get_string(const char* name) const {
-    return wide_from_utf8(get_utf8(name));
+    return core::utf8_to_wide(get_utf8(name));
 }
 
 std::vector<PlayerTrack> Player::read_tracks(const char* type) const {
@@ -671,13 +641,13 @@ std::vector<PlayerTrack> Player::read_tracks(const char* type) const {
             }
             PlayerTrack track;
             track.id = map_int64(item, "id");
-            track.title = wide_from_utf8(map_string(item, "title"));
-            track.language = wide_from_utf8(map_string(item, "lang"));
-            track.codec = wide_from_utf8(map_string(item, "codec"));
+            track.title = core::utf8_to_wide(map_string(item, "title"));
+            track.language = core::utf8_to_wide(map_string(item, "lang"));
+            track.codec = core::utf8_to_wide(map_string(item, "codec"));
             track.selected = map_flag(item, "selected");
             track.external = map_flag(item, "external");
             if (track.title.empty()) {
-                track.title = wide_from_utf8(
+                track.title = core::utf8_to_wide(
                     track_label({}, map_string(item, "lang"), map_string(item, "codec"),
                                 track.id));
             }
@@ -703,7 +673,7 @@ std::vector<PlayerChapter> Player::read_chapters() const {
             const mpv_node* item = &list->values[index];
             PlayerChapter chapter;
             chapter.time = map_double(item, "time");
-            chapter.title = wide_from_utf8(map_string(item, "title"));
+            chapter.title = core::utf8_to_wide(map_string(item, "title"));
             chapters.push_back(std::move(chapter));
         }
     }
