@@ -8,6 +8,7 @@
 #include "core/text/format.h"
 #include "core/text/localization.h"
 #include "platform/windows/system_theme.h"
+#include "platform/windows/shell_integration.h"
 #include "platform/windows/win32_error.h"
 #include "ui/rendering/icons.h"
 #include "ui/rendering/surfaces.h"
@@ -1011,6 +1012,11 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
         const D2D1_POINT_2F point = ClientToDip(lparam);
         bool changed = false;
 
+        if (waveform_scrubbing_) {
+            ScrubWaveformTo(point, false);
+            return 0;
+        }
+
         if (title_bar_.OnMouseMove(point.x, point.y)) {
             changed = true;
         }
@@ -1144,7 +1150,14 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
             const float scale = DipScale();
             const D2D1_POINT_2F point = D2D1::Point2F(static_cast<float>(screen.x) / scale,
                                                        static_cast<float>(screen.y) / scale);
+            const Tab* hover_tab = ActiveTab();
+            const bool over_waveform =
+                hover_tab != nullptr && hover_tab->kind == core::MediaKind::Audio &&
+                waveform_.valid && !waveform_.peaks.empty() &&
+                paths_equal(waveform_path_, hover_tab->path) &&
+                ui::contains(AudioPlotRect(MediaRect()), point.x, point.y);
             const bool hand =
+                over_waveform ||
                 ui::contains(title_bar_.close_rect(), point.x, point.y) ||
                 ui::contains(title_bar_.maximize_rect(), point.x, point.y) ||
                 ui::contains(title_bar_.minimize_rect(), point.x, point.y) ||
@@ -1242,6 +1255,17 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
             return 0;
         }
 
+        if (tab != nullptr && tab->kind == core::MediaKind::Audio && waveform_.valid &&
+            !waveform_.peaks.empty() && paths_equal(waveform_path_, tab->path)) {
+            const D2D1_RECT_F plot = AudioPlotRect(MediaRect());
+            if (rect_width(plot) > 0.0f && ui::contains(plot, point.x, point.y)) {
+                waveform_scrubbing_ = true;
+                SetCapture(window_);
+                ScrubWaveformTo(point, false);
+                return 0;
+            }
+        }
+
         if (tab != nullptr && core::is_time_based(tab->kind) &&
             ui::contains(MediaRect(), point)) {
             const DWORD now = GetTickCount();
@@ -1273,6 +1297,12 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
 
     case WM_LBUTTONUP: {
         const D2D1_POINT_2F point = ClientToDip(lparam);
+        if (waveform_scrubbing_) {
+            waveform_scrubbing_ = false;
+            ReleaseCapture();
+            ScrubWaveformTo(point, true);
+            return 0;
+        }
         if (dragging_media_) {
             dragging_media_ = false;
             ReleaseCapture();
@@ -1852,8 +1882,7 @@ void MainWindow::PaintAudioView(D2D1_RECT_F area) {
                             DWRITE_TEXT_ALIGNMENT_TRAILING);
     }
 
-    const D2D1_RECT_F plot = D2D1::RectF(inner.left, inner.top + 26.0f, inner.right,
-                                         inner.bottom - 2.0f);
+    const D2D1_RECT_F plot = AudioPlotRect(area);
     if (!have_waveform) {
         renderer_.draw_text(core::tr(waveform_loading_ ? L"Analyzing audio…" : L"No audio"),
                             plot, 11.5f, DWRITE_FONT_WEIGHT_MEDIUM, theme_.text_muted,
@@ -2940,6 +2969,27 @@ void MainWindow::SeekPlayerTo(double seconds, bool committed) {
     InvalidateAll();
 }
 
+void MainWindow::ScrubWaveformTo(D2D1_POINT_2F point, bool committed) {
+    if (!PlayerUsable()) {
+        waveform_scrubbing_ = false;
+        return;
+    }
+    const D2D1_RECT_F plot = AudioPlotRect(MediaRect());
+    if (rect_width(plot) <= 0.0f) {
+        return;
+    }
+    double duration = player_.state().duration;
+    if (duration <= 0.0) {
+        duration = waveform_.duration;
+    }
+    if (duration <= 0.0) {
+        return;
+    }
+    const double fraction =
+        std::clamp(static_cast<double>((point.x - plot.left) / rect_width(plot)), 0.0, 1.0);
+    SeekPlayerTo(duration * fraction, committed);
+}
+
 void MainWindow::CycleAbLoop() {
     if (!PlayerUsable()) {
         return;
@@ -3525,6 +3575,8 @@ std::vector<MenuItem> MainWindow::BuildFileMenu() const {
           has_file },
         { static_cast<int>(ViewCommand::CopyPath), core::tr(L"Copy path"), L"Ctrl+Shift+C",
           false, true, has_file },
+        { static_cast<int>(ViewCommand::SetDefaultViewer),
+          core::tr(L"Set as default viewer"), L"", false, true, true },
     };
 }
 
@@ -3566,6 +3618,16 @@ void MainWindow::HandleViewCommand(int command) {
     case ViewCommand::CopyPath:
         CopyActivePathToClipboard();
         break;
+    case ViewCommand::SetDefaultViewer: {
+        wchar_t module[MAX_PATH] = {};
+        GetModuleFileNameW(nullptr, module, MAX_PATH);
+        std::wstring error;
+        platform::register_shell_integration(
+            module, core::tr(L"Open with UnforgettableView"),
+            core::tr(L"Open folder in UnforgettableView"), error);
+        platform::open_default_apps_settings();
+        break;
+    }
     }
 }
 
@@ -3851,6 +3913,23 @@ D2D1_RECT_F MainWindow::MediaRect() const {
         content.bottom = std::max(content.top, content.bottom - ui::kTransportHeight);
     }
     return content;
+}
+
+D2D1_RECT_F MainWindow::AudioPlotRect(D2D1_RECT_F area) const {
+    if (rect_width(area) < 280.0f || rect_height(area) < 220.0f) {
+        return {};
+    }
+    const float center_x = (area.left + area.right) * 0.5f;
+    const float panel_width = std::min(rect_width(area) - 96.0f, 720.0f);
+    const float panel_height = 168.0f;
+    const float block_height = panel_height + 78.0f;
+    const float top =
+        area.top + std::max(24.0f, (rect_height(area) - block_height) * 0.5f - 12.0f);
+    const D2D1_RECT_F panel =
+        D2D1::RectF(center_x - panel_width * 0.5f, top + 64.0f,
+                    center_x + panel_width * 0.5f, top + 64.0f + panel_height);
+    const D2D1_RECT_F inner = inset(panel, 26.0f, 18.0f);
+    return D2D1::RectF(inner.left, inner.top + 26.0f, inner.right, inner.bottom - 2.0f);
 }
 
 D2D1_RECT_F MainWindow::TransportRect() const {

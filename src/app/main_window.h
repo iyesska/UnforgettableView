@@ -148,6 +148,7 @@ private:
     void TogglePlayback();
     void SeekBy(double seconds);
     void SeekPlayerTo(double seconds, bool committed);
+    void ScrubWaveformTo(D2D1_POINT_2F point, bool committed);
     void CycleAbLoop();
     void SetActiveSpeed(double speed);
     void SetActiveVolume(double volume);
@@ -159,6 +160,7 @@ private:
     [[nodiscard]] TransportState MakeTransportState() const;
     [[nodiscard]] bool TransportVisible() const;
     [[nodiscard]] D2D1_RECT_F TransportRect() const;
+    [[nodiscard]] D2D1_RECT_F AudioPlotRect(D2D1_RECT_F area) const;
     [[nodiscard]] bool PlayerUsable() const;
 
     void ToggleGrid();
@@ -241,6 +243,7 @@ private:
     bool player_ready_ = false;
     bool player_scrubbing_ = false;
     bool player_resume_after_scrub_ = false;
+    bool waveform_scrubbing_ = false;
     bool video_forwarded_ = false;
     DWORD last_player_paint_ = 0;
     std::wstring player_error_;
