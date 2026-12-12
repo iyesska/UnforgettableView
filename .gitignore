@@ -47,3 +47,11 @@ desktop.ini
 .env
 .env.*
 !.env.example
+
+# Third-party downloads (headers stay tracked; binaries are fetched)
+third_party/**/*.7z
+third_party/**/*.zip
+third_party/**/*.dll
+third_party/**/*.lib
+third_party/**/*.dll.a
+

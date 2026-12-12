@@ -1,0 +1,11 @@
+UNFORGETTABLEVIEW
+Copyright (c) 2026 iyesska. All rights reserved.
+
+License selection is intentionally pending. Until a license is added, the source
+is provided for evaluation and development with iyesska's permission only.
+
+Third-party components retain their own licenses:
+- Manrope, Copyright 2018 The Manrope Project Authors, SIL Open Font License 1.1.
+  See assets/fonts/OFL.txt.
+- libmpv / mpv, GPL/LGPL; see the notices shipped with the runtime.
+- FFmpeg, LGPL/GPL; see the notices shipped with the runtime.

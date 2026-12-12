@@ -1,0 +1,289 @@
+#include "core/text/localization.h"
+
+#include <windows.h>
+
+#include <atomic>
+#include <unordered_map>
+
+namespace uf::core {
+namespace {
+
+std::atomic<Language> g_language{ Language::English };
+
+const std::unordered_map<std::wstring_view, const wchar_t*> kSpanish{
+    // Window chrome and shared controls.
+    { L"Minimize", L"Minimizar" },
+    { L"Maximize", L"Maximizar" },
+    { L"Restore", L"Restaurar" },
+    { L"Close", L"Cerrar" },
+    { L"Open", L"Abrir" },
+    { L"Open file", L"Abrir archivo" },
+    { L"Open folder", L"Abrir carpeta" },
+    { L"Previous file", L"Archivo anterior" },
+    { L"Next file", L"Archivo siguiente" },
+    { L"Grid", L"Cuadrícula" },
+    { L"Fit", L"Ajustar" },
+    { L"Actual size", L"Tamaño real" },
+    { L"Rotate", L"Girar" },
+    { L"Slideshow", L"Presentación" },
+    { L"Stop slideshow", L"Detener presentación" },
+    { L"Info", L"Información" },
+    { L"More", L"Más" },
+    { L"Settings", L"Ajustes" },
+    { L"Fullscreen", L"Pantalla completa" },
+    { L"Exit fullscreen", L"Salir de pantalla completa" },
+    { L"New tab", L"Nueva pestaña" },
+    { L"Close tab", L"Cerrar pestaña" },
+    { L"Tabs", L"Pestañas" },
+    { L"Toolbar", L"Barra de herramientas" },
+    { L"Transport", L"Controles de reproducción" },
+    { L"Status", L"Estado" },
+    { L"Menu", L"Menú" },
+    { L"Play", L"Reproducir" },
+    { L"Pause", L"Pausa" },
+    { L"Previous", L"Anterior" },
+    { L"Next", L"Siguiente" },
+    { L"Step back", L"Retroceder un fotograma" },
+    { L"Step forward", L"Avanzar un fotograma" },
+    { L"Mute", L"Silenciar" },
+    { L"Unmute", L"Activar sonido" },
+    { L"Volume", L"Volumen" },
+    { L"Speed", L"Velocidad" },
+    { L"Loop", L"Repetir" },
+    { L"Loop A-B", L"Repetir A-B" },
+    { L"Mark A", L"Marcar A" },
+    { L"Mark B", L"Marcar B" },
+    { L"Clear loop", L"Borrar repetición" },
+    { L"Subtitles", L"Subtítulos" },
+    { L"Audio track", L"Pista de audio" },
+    { L"Chapters", L"Capítulos" },
+    { L"Tracks", L"Pistas" },
+    { L"Off", L"Desactivado" },
+    { L"No subtitles", L"Sin subtítulos" },
+    { L"Seek", L"Buscar" },
+    { L"Timeline", L"Línea de tiempo" },
+    { L"Picture", L"Imagen" },
+    // Empty, loading and error states.
+    { L"Open a file to begin", L"Abre un archivo para empezar" },
+    { L"Drop an image, video, GIF or audio file here, or press Ctrl+O.",
+      L"Arrastra aquí una imagen, un vídeo, un GIF o un archivo de audio, o pulsa Ctrl+O." },
+    { L"UnforgettableView could not start.", L"No se pudo iniciar UnforgettableView." },
+    { L"Direct2D could not be initialized.", L"No se pudo inicializar Direct2D." },
+    { L"DirectWrite could not be initialized.", L"No se pudo inicializar DirectWrite." },
+    { L"Windows Imaging Component could not be initialized.",
+      L"No se pudo inicializar Windows Imaging Component." },
+    { L"The typography system could not be initialized.",
+      L"No se pudo inicializar el sistema tipográfico." },
+    { L"The Direct2D render target could not be created.",
+      L"No se pudo crear el destino de dibujo de Direct2D." },
+    { L"The brand image could not be decoded.", L"No se pudo decodificar la imagen de marca." },
+    { L"No font collection could be loaded.", L"No se pudo cargar ninguna colección de fuentes." },
+    { L"The Windows font collection is unavailable.",
+      L"La colección de fuentes de Windows no está disponible." },
+    { L"The window class could not be registered ({}).",
+      L"No se pudo registrar la clase de ventana ({})." },
+    { L"The main window could not be created ({}).",
+      L"No se pudo crear la ventana principal ({})." },
+    { L"Loading…", L"Cargando…" },
+    { L"This file can't be opened", L"No se puede abrir este archivo" },
+    { L"Try another file.", L"Prueba con otro archivo." },
+    { L"The file is empty.", L"El archivo está vacío." },
+    { L"Unsupported format.", L"Formato no compatible." },
+    { L"No supported files in this folder", L"No hay archivos compatibles en esta carpeta" },
+    { L"{} items", L"{} elementos" },
+    { L"1 item", L"1 elemento" },
+    { L"Reading folder…", L"Leyendo carpeta…" },
+    { L"Reading audio…", L"Leyendo audio…" },
+    { L"Building the waveform…", L"Creando la forma de onda…" },
+    { L"No audio in this file.", L"Este archivo no tiene audio." },
+    { L"Open a file or drag one here.", L"Abre un archivo o arrástralo aquí." },
+    // Metadata and info panel.
+    { L"File", L"Archivo" },
+    { L"Image", L"Imagen" },
+    { L"Video", L"Vídeo" },
+    { L"Audio", L"Audio" },
+    { L"Metadata", L"Metadatos" },
+    { L"Dimensions", L"Dimensiones" },
+    { L"Size", L"Tamaño" },
+    { L"Modified", L"Modificado" },
+    { L"Folder", L"Carpeta" },
+    { L"Duration", L"Duración" },
+    { L"Codec", L"Códec" },
+    { L"Frame rate", L"Fotogramas por segundo" },
+    { L"Bitrate", L"Tasa de bits" },
+    { L"Camera", L"Cámara" },
+    { L"Lens", L"Objetivo" },
+    { L"ISO", L"ISO" },
+    { L"Exposure", L"Exposición" },
+    { L"Aperture", L"Apertura" },
+    { L"Focal length", L"Distancia focal" },
+    { L"Taken", L"Capturada" },
+    { L"Orientation", L"Orientación" },
+    { L"Path", L"Ruta" },
+    { L"Format", L"Formato" },
+    { L"Color space", L"Espacio de color" },
+    { L"Channels", L"Canales" },
+    // File actions.
+    { L"Rename", L"Cambiar nombre" },
+    { L"Delete", L"Eliminar" },
+    { L"Show in Explorer", L"Mostrar en el Explorador" },
+    { L"Open with", L"Abrir con" },
+    { L"Copy path", L"Copiar ruta" },
+    { L"Move to Recycle Bin", L"Mover a la Papelera de reciclaje" },
+    { L"Move to Recycle Bin?", L"¿Mover a la Papelera de reciclaje?" },
+    { L"This file will be moved to the Recycle Bin.",
+      L"Este archivo se moverá a la Papelera de reciclaje." },
+    { L"Cancel", L"Cancelar" },
+    { L"Save", L"Guardar" },
+    { L"Name", L"Nombre" },
+    { L"A file with that name already exists.", L"Ya existe un archivo con ese nombre." },
+    { L"The file could not be renamed.", L"No se pudo cambiar el nombre del archivo." },
+    { L"Move to Recycle Bin", L"Mover a la Papelera de reciclaje" },
+    { L"Delete permanently", L"Eliminar permanentemente" },
+    // Status messages.
+    { L"Opened {}", L"Abierto {}" },
+    { L"Moved to Recycle Bin", L"Movido a la Papelera de reciclaje" },
+    { L"Renamed to {}", L"Renombrado a {}" },
+    { L"Playback failed: {}", L"Error de reproducción: {}" },
+    { L"Playback stopped", L"Reproducción detenida" },
+    { L"Copied path", L"Ruta copiada" },
+    { L"Loop A set at {}", L"A marcado en {}" },
+    { L"Loop B set at {}", L"B marcado en {}" },
+    { L"Loop cleared", L"Repetición borrada" },
+    { L"Loading media…", L"Cargando contenido…" },
+    { L"Loading video…", L"Cargando vídeo…" },
+    { L"Opening {}", L"Abriendo {}" },
+    // Settings and language.
+    { L"Language", L"Idioma" },
+    { L"System", L"Sistema" },
+    { L"English", L"Inglés" },
+    { L"Spanish", L"Español" },
+    { L"Theme", L"Tema" },
+    { L"Dark", L"Oscuro" },
+    { L"Light", L"Claro" },
+    { L"High contrast", L"Alto contraste" },
+    { L"Show info panel", L"Mostrar panel de información" },
+    { L"Show grid", L"Mostrar cuadrícula" },
+    { L"Remember playback position", L"Recordar la posición de reproducción" },
+    { L"Resume where you left off", L"Continuar donde lo dejaste" },
+    { L"Slideshow interval", L"Intervalo de la presentación" },
+    { L"seconds", L"segundos" },
+    { L"About", L"Acerca de" },
+    { L"Version {}", L"Versión {}" },
+    { L"UnforgettableView is a native Windows media viewer.",
+      L"UnforgettableView es un visor multimedia nativo para Windows." },
+    // File dialogs and filters.
+    { L"All supported media", L"Todo el contenido compatible" },
+    { L"Images", L"Imágenes" },
+    { L"Videos", L"Vídeos" },
+    { L"Audio", L"Audio" },
+    { L"All files", L"Todos los archivos" },
+    { L"Open media", L"Abrir contenido" },
+    { L"Select a file to open", L"Selecciona un archivo para abrir" },
+    { L"Select a folder", L"Selecciona una carpeta" },
+    // Formats and codecs.
+    { L"JPEG image", L"Imagen JPEG" },
+    { L"PNG image", L"Imagen PNG" },
+    { L"GIF image", L"Imagen GIF" },
+    { L"WebP image", L"Imagen WebP" },
+    { L"AVIF image", L"Imagen AVIF" },
+    { L"HEIC image", L"Imagen HEIC" },
+    { L"SVG image", L"Imagen SVG" },
+    { L"BMP image", L"Imagen BMP" },
+    { L"TIFF image", L"Imagen TIFF" },
+    { L"RAW image", L"Imagen RAW" },
+    { L"MP3 audio", L"Audio MP3" },
+    { L"WAV audio", L"Audio WAV" },
+    { L"FLAC audio", L"Audio FLAC" },
+    { L"OGG audio", L"Audio OGG" },
+    { L"M4A audio", L"Audio M4A" },
+    { L"MP4 video", L"Vídeo MP4" },
+    { L"MKV video", L"Vídeo MKV" },
+    { L"AVI video", L"Vídeo AVI" },
+    { L"QuickTime video", L"Vídeo QuickTime" },
+    { L"WebM video", L"Vídeo WebM" },
+    { L"WMV video", L"Vídeo WMV" },
+    { L"MPEG transport stream", L"Flujo de transporte MPEG" },
+    { L"Unknown", L"Desconocido" },
+    { L"{} file", L"Archivo {}" },
+};
+
+} // namespace
+
+std::wstring_view language_id(Language language) {
+    switch (language) {
+    case Language::System:
+        return L"system";
+    case Language::English:
+        return L"en";
+    case Language::Spanish:
+        return L"es";
+    }
+    return L"system";
+}
+
+bool language_from_id(std::wstring_view id, Language& out) {
+    if (id == L"system") {
+        out = Language::System;
+        return true;
+    }
+    if (id == L"en" || id == L"english") {
+        out = Language::English;
+        return true;
+    }
+    if (id == L"es" || id == L"spanish" || id == L"espanol" || id == L"español") {
+        out = Language::Spanish;
+        return true;
+    }
+    return false;
+}
+
+Language resolve_language(Language language) {
+    if (language != Language::System) {
+        return language;
+    }
+    const LANGID ui = GetUserDefaultUILanguage();
+    return PRIMARYLANGID(ui) == LANG_SPANISH ? Language::Spanish : Language::English;
+}
+
+void set_language(Language language) {
+    g_language.store(resolve_language(language), std::memory_order_relaxed);
+}
+
+Language language() {
+    return g_language.load(std::memory_order_relaxed);
+}
+
+std::wstring tr(std::wstring_view english) {
+    if (language() == Language::Spanish) {
+        const auto found = kSpanish.find(english);
+        if (found != kSpanish.end()) {
+            return std::wstring(found->second);
+        }
+    }
+    return std::wstring(english);
+}
+
+std::wstring tr(std::wstring_view english, std::initializer_list<std::wstring_view> arguments) {
+    std::wstring text = tr(english);
+    std::size_t position = 0;
+    for (const std::wstring_view argument : arguments) {
+        const std::size_t placeholder = text.find(L"{}", position);
+        if (placeholder == std::wstring::npos) {
+            break;
+        }
+        text.replace(placeholder, 2, argument);
+        position = placeholder + argument.size();
+    }
+    return text;
+}
+
+std::wstring count_message(std::size_t count, std::wstring_view singular,
+                           std::wstring_view plural) {
+    if (count == 1) {
+        return tr(singular);
+    }
+    return tr(plural, { std::to_wstring(count) });
+}
+
+} // namespace uf::core
