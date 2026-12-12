@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and test
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Fetch libmpv and FFmpeg binaries
+        shell: pwsh
+        run: ./scripts/fetch-deps.ps1
+
+      - name: Build Release and run tests
+        shell: pwsh
+        run: ./scripts/build.ps1 -Configuration Release -Test
+
+      - name: Smoke test the window
+        shell: pwsh
+        run: |
+          $exe = Resolve-Path build\release\bin\UnforgettableView.exe
+          $shot = Join-Path $env:RUNNER_TEMP 'smoke.png'
+          $process = Start-Process -FilePath $exe -ArgumentList '--dark', '--screenshot', $shot -PassThru
+          if (-not $process.WaitForExit(30000)) {
+            Stop-Process -Id $process.Id -Force
+            throw 'The viewer did not exit after taking a screenshot.'
+          }
+          if ($process.ExitCode -ne 0) {
+            throw "The viewer exited with code $($process.ExitCode)."
+          }
+          if (-not (Test-Path -LiteralPath $shot)) {
+            throw 'The smoke screenshot was not created.'
+          }
+
+      - name: Package the portable build
+        shell: pwsh
+        run: ./scripts/package.ps1 -SkipBuild -NoInstaller
+
+      - name: Upload the portable artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: portable-x64
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7

@@ -235,6 +235,20 @@ const std::unordered_map<std::wstring_view, const wchar_t*> kSpanish{
     { L"The file could not be moved to the Recycle Bin.",
       L"No se pudo mover el archivo a la Papelera de reciclaje." },
     { L"The name is used in this folder only.", L"El nombre solo se usa en esta carpeta." },
+    { L"File associations", L"Asociaciones de archivos" },
+    { L"Open with UnforgettableView", L"Abrir con UnforgettableView" },
+    { L"Open folder in UnforgettableView", L"Abrir carpeta en UnforgettableView" },
+    { L"Set as default viewer", L"Establecer como visor predeterminado" },
+    { L"UnforgettableView is now available in Open with and the Explorer context menu.",
+      L"UnforgettableView ya aparece en Abrir con y en el menú contextual del Explorador." },
+    { L"The file handler was removed.", L"Se eliminó el controlador de archivos." },
+    { L"The application path is unavailable.", L"La ruta de la aplicación no está disponible." },
+    { L"Windows could not record the file handler.",
+      L"Windows no pudo registrar el controlador de archivos." },
+    { L"Windows could not remove the file handler.",
+      L"Windows no pudo quitar el controlador de archivos." },
+    { L"View images, video, GIF and audio with frame-accurate playback.",
+      L"Visualiza imágenes, vídeo, GIF y audio con reproducción precisa." },
 };
 
 } // namespace

@@ -63,6 +63,7 @@ set(UF_SOURCES
     src/media/waveform.cpp
 
     src/platform/windows/system_theme.cpp
+    src/platform/windows/shell_integration.cpp
     src/platform/windows/win32_error.cpp
 
     src/ui/components/tab_strip.cpp

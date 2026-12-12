@@ -10,6 +10,9 @@ binaries at runtime. The binaries are not committed; fetch them with
 - Archive: `mpv-dev-x86_64-20261108-git-55d3feb45c.7z` (latest x86_64 dev build)
 - Tracked: `mpv/include/mpv/*.h` (LGPL-2.1-or-later, see the headers)
 - Runtime: `mpv/libmpv-2.dll`, copied next to `UnforgettableView.exe`
+- License: the dev archive does not include a license file, so `mpv/LICENSE.txt`
+  carries the GPL-2.0 text that covers the binary. mpv source:
+  https://github.com/mpv-player/mpv
 
 ## FFmpeg
 

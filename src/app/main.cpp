@@ -1,6 +1,8 @@
 #include "app/main_window.h"
 
 #include "core/text/localization.h"
+#include "core/storage/settings.h"
+#include "platform/windows/shell_integration.h"
 
 #include <windows.h>
 #include <shellapi.h>
@@ -26,6 +28,9 @@ std::wstring usage_text() {
            L"  --english                 Use English for this launch\n"
            L"  --spanish                 Use Spanish for this launch\n"
            L"  --info                    Open the information panel for this launch\n"
+           L"  --register                Register Open with and the Explorer menu\n"
+           L"  --unregister              Remove the file handler registration\n"
+           L"  --silent                  Do not show a message after --register/--unregister\n"
            L"  --help                    Show this message\n"
            L"  --version                 Show the version\n";
 }
@@ -48,6 +53,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show_command) {
     LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     bool show_usage = false;
     bool show_version = false;
+    bool register_handler = false;
+    bool unregister_handler = false;
+    bool silent = false;
     std::wstring parse_error;
 
     for (int index = 1; argv != nullptr && index < argc; ++index) {
@@ -66,6 +74,12 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show_command) {
             options.force_spanish = true;
         } else if (argument == L"--info") {
             options.show_info = true;
+        } else if (argument == L"--register") {
+            register_handler = true;
+        } else if (argument == L"--unregister") {
+            unregister_handler = true;
+        } else if (argument == L"--silent") {
+            silent = true;
         } else if (argument == L"--screenshot") {
             if (index + 1 >= argc) {
                 parse_error = L"--screenshot needs a file path.";
@@ -102,6 +116,46 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show_command) {
     } else if (show_version) {
         show_message(L"UnforgettableView", L"UnforgettableView " UF_VERSION,
                      MB_OK | MB_ICONINFORMATION);
+    } else if (register_handler || unregister_handler) {
+        uf::core::Settings settings =
+            uf::core::load_settings(uf::core::default_settings_path());
+        if (options.force_english) {
+            settings.language = uf::core::Language::English;
+        } else if (options.force_spanish) {
+            settings.language = uf::core::Language::Spanish;
+        }
+        uf::core::set_language(settings.language);
+        wchar_t module[MAX_PATH] = {};
+        GetModuleFileNameW(nullptr, module, MAX_PATH);
+        std::wstring error;
+        bool ok = false;
+        if (register_handler) {
+            ok = uf::platform::register_shell_integration(
+                module, uf::core::tr(L"Open with UnforgettableView"),
+                uf::core::tr(L"Open folder in UnforgettableView"), error);
+            if (!ok && error.empty()) {
+                error = uf::core::tr(L"Windows could not record the file handler.");
+            }
+        } else {
+            ok = uf::platform::unregister_shell_integration(error);
+            if (!ok && error.empty()) {
+                error = uf::core::tr(L"Windows could not remove the file handler.");
+            }
+        }
+        if (!silent) {
+            if (ok) {
+                show_message(uf::core::tr(L"File associations"),
+                             register_handler
+                                 ? uf::core::tr(L"UnforgettableView is now available in Open "
+                                                L"with and the Explorer context menu.")
+                                 : uf::core::tr(L"The file handler was removed."),
+                             MB_OK | MB_ICONINFORMATION);
+            } else {
+                show_message(uf::core::tr(L"File associations"), error,
+                             MB_OK | MB_ICONERROR);
+            }
+        }
+        exit_code = ok ? 0 : 1;
     } else {
         uf::app::MainWindow window;
         std::wstring error;

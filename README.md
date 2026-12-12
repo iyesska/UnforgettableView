@@ -8,10 +8,12 @@ backwards, frame by frame.
 
 ## Status
 
-**v0.1.0 — playback foundation.** The native shell, image viewer, libmpv playback engine,
-docked transport bar, media probing, folder thumbnails, audio waveform and timeline preview
-are implemented. Installer, file associations and the remaining Windows integration are in
-progress. See the [decision log](docs/decisiones.md) for the confirmed scope.
+**v0.1.0 — playback and Windows integration.** The native shell, image viewer, libmpv
+playback engine, docked transport bar, media probing, folder thumbnails, audio waveform
+with click-and-drag seeking, timeline preview, file command menu, Windows shell integration
+(Open with, Explorer context menu, default viewer registration), the per-user installer and
+the portable build are implemented. The GitHub Actions pipeline builds, tests and publishes
+both artifacts. See the [decision log](docs/decisiones.md) for the confirmed scope.
 
 ## Requirements
 
@@ -32,9 +34,30 @@ powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Configuration Releas
 The executable is written to `build\release\bin\UnforgettableView.exe`. Debug builds go to
 `build\debug\bin`. FFmpeg headers are tracked in `third_party/ffmpeg/include`; the DLLs,
 import libraries and libmpv are downloaded into `third_party/mpv` and `third_party/ffmpeg`.
+When `libmpv-2.dll` is missing the viewer still opens images; video, GIF and audio playback
+need the DLL next to the executable.
 
-The viewer still opens images when libmpv is missing; video, GIF and audio playback need
-`libmpv-2.dll` next to the executable.
+## Package
+
+```powershell
+# Portable folder + ZIP and, when Inno Setup 6 is installed, the per-user installer.
+powershell -ExecutionPolicy Bypass -File scripts\package.ps1
+
+# Repackage the current Release build without rebuilding.
+powershell -ExecutionPolicy Bypass -File scripts\package.ps1 -SkipBuild
+```
+
+Artifacts are written to `dist`: `UnforgettableView-<version>-portable-x64.zip` and
+`UnforgettableView-<version>-setup-x64.exe`. The installer is per-user by default, offers a
+desktop shortcut and can register the file associations in the same step. Uninstalling calls
+`--unregister` so the Open with entries and Explorer menu are removed too.
+
+## Release
+
+Pushing a tag such as `v0.1.0` (or running the Release workflow manually) fetches the runtime
+DLLs, builds Release, runs the tests, packages both artifacts and publishes a GitHub release.
+The binaries are never committed because `libmpv-2.dll` and `avcodec-63.dll` exceed GitHub's
+100 MB file limit.
 
 ## Usage
 
@@ -48,6 +71,9 @@ UnforgettableView.exe [options] [file or folder]
   --english                 Use English for this launch
   --spanish                 Use Spanish for this launch
   --info                    Open the information panel for this launch
+  --register                Register Open with and the Explorer context menu
+  --unregister              Remove the file handler registration
+  --silent                  Do not show a message after --register/--unregister
   --help                    Show the command-line help
   --version                 Print the version and exit
 ```
@@ -55,6 +81,10 @@ UnforgettableView.exe [options] [file or folder]
 Open a file or folder directly, or drop it on the window. Tabs, the folder grid,
 next/previous navigation, timeline scrubbing with thumbnail preview, frame stepping,
 reverse playback, A-B loop and track selection are all keyboard accessible.
+
+The installer can register the viewer while it is being set up. To make it the default
+viewer for an extension, open **Settings → Apps → Default apps** (the More menu offers
+**Set as default viewer**), or use **Open with → Choose another app → Always use this app**.
 
 ## Product principles
 
@@ -71,8 +101,9 @@ reverse playback, A-B loop and track selection are all keyboard accessible.
 
 ## Third-party software
 
-UnforgettableView uses libmpv (LGPL-2.1-or-later), FFmpeg (LGPL/GPL depending on the build),
-Direct2D, DirectWrite, Windows Imaging Component and the Manrope typeface. See
+UnforgettableView uses libmpv (the Windows dev builds are GPL-2.0-or-later; the client
+headers are LGPL-2.1-or-later), FFmpeg (LGPL/GPL depending on the build), Direct2D,
+DirectWrite, Windows Imaging Component and the Manrope typeface. See
 `third_party/README.md` for the exact archives and licenses.
 
 ## License

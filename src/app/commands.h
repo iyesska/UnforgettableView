@@ -9,6 +9,7 @@ enum class ViewCommand : int {
     ShowInExplorer,
     OpenWith,
     CopyPath,
+    SetDefaultViewer,
 };
 
 } // namespace uf::app

@@ -7,5 +7,6 @@ is provided for evaluation and development with iyesska's permission only.
 Third-party components retain their own licenses:
 - Manrope, Copyright 2018 The Manrope Project Authors, SIL Open Font License 1.1.
   See assets/fonts/OFL.txt.
-- libmpv / mpv, GPL/LGPL; see the notices shipped with the runtime.
-- FFmpeg, LGPL/GPL; see the notices shipped with the runtime.
+- libmpv / mpv, GPL-2.0-or-later for the shipped Windows dev build; the client
+  headers are LGPL-2.1-or-later. See third_party/mpv/LICENSE.txt.
+- FFmpeg, LGPL/GPL depending on the build; see third_party/ffmpeg/LICENSE.txt.
