@@ -73,6 +73,9 @@ public:
     [[nodiscard]] bool scrubbing() const noexcept;
     [[nodiscard]] bool capturing() const noexcept;
     [[nodiscard]] bool popup_open() const noexcept;
+    [[nodiscard]] bool timeline_hover_active() const noexcept;
+    [[nodiscard]] double timeline_hover_seconds() const noexcept;
+    [[nodiscard]] float timeline_hover_x() const noexcept;
     [[nodiscard]] D2D1_RECT_F bounds() const noexcept;
     [[nodiscard]] D2D1_RECT_F popup_rect() const noexcept;
 
@@ -148,6 +151,7 @@ private:
     bool scrubbing_ = false;
     double scrub_fraction_ = 0.0;
     double last_scrub_fraction_ = -1.0;
+    float hover_fraction_ = 0.0f;
     float timeline_track_left_ = 0.0f;
     float timeline_track_right_ = 0.0f;
 };

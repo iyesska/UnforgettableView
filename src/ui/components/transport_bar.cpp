@@ -470,6 +470,7 @@ bool TransportBar::OnMouseMove(float x, float y) {
         if (std::abs(fraction - last_scrub_fraction_) > 0.0005) {
             last_scrub_fraction_ = fraction;
             scrub_fraction_ = fraction;
+            hover_fraction_ = static_cast<float>(fraction);
             if (callbacks_.seek && state_.duration > 0.0) {
                 callbacks_.seek(state_.duration * fraction, false);
             }
@@ -537,6 +538,13 @@ bool TransportBar::OnMouseMove(float x, float y) {
         timeline_hovered_ = on_timeline;
         changed = true;
     }
+    if (on_timeline) {
+        const float fraction = timeline_fraction(x);
+        if (std::abs(fraction - hover_fraction_) > 0.0005f) {
+            hover_fraction_ = fraction;
+            changed = true;
+        }
+    }
     if (on_volume != volume_hovered_) {
         volume_hovered_ = on_volume;
         changed = true;
@@ -574,6 +582,7 @@ bool TransportBar::OnMouseDown(float x, float y) {
         dragging_timeline_ = true;
         scrubbing_ = true;
         scrub_fraction_ = timeline_fraction(x);
+        hover_fraction_ = static_cast<float>(scrub_fraction_);
         last_scrub_fraction_ = scrub_fraction_;
         timeline_hovered_ = true;
         if (callbacks_.seek) {
@@ -828,6 +837,27 @@ bool TransportBar::capturing() const noexcept {
 
 bool TransportBar::popup_open() const noexcept {
     return popup_ != Popup::None;
+}
+
+bool TransportBar::timeline_hover_active() const noexcept {
+    return (timeline_hovered_ || dragging_timeline_) && state_.loaded &&
+           state_.duration > 0.0;
+}
+
+double TransportBar::timeline_hover_seconds() const noexcept {
+    if (!timeline_hover_active()) {
+        return 0.0;
+    }
+    const double fraction =
+        dragging_timeline_ ? scrub_fraction_ : static_cast<double>(hover_fraction_);
+    return state_.duration * fraction;
+}
+
+float TransportBar::timeline_hover_x() const noexcept {
+    const D2D1_RECT_F timeline = timeline_hit_rect();
+    const double fraction =
+        dragging_timeline_ ? scrub_fraction_ : static_cast<double>(hover_fraction_);
+    return timeline.left + static_cast<float>(fraction) * rect_width(timeline);
 }
 
 D2D1_RECT_F TransportBar::bounds() const noexcept {

@@ -25,6 +25,7 @@ std::wstring usage_text() {
            L"  --light                   Use the light theme for this launch\n"
            L"  --english                 Use English for this launch\n"
            L"  --spanish                 Use Spanish for this launch\n"
+           L"  --info                    Open the information panel for this launch\n"
            L"  --help                    Show this message\n"
            L"  --version                 Show the version\n";
 }
@@ -63,6 +64,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show_command) {
             options.force_english = true;
         } else if (argument == L"--spanish") {
             options.force_spanish = true;
+        } else if (argument == L"--info") {
+            options.show_info = true;
         } else if (argument == L"--screenshot") {
             if (index + 1 >= argc) {
                 parse_error = L"--screenshot needs a file path.";

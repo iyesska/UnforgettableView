@@ -44,10 +44,14 @@ using ui::rect_width;
 constexpr wchar_t kWindowClass[] = L"UnforgettableViewWindow";
 constexpr wchar_t kWindowTitle[] = L"UnforgettableView";
 constexpr wchar_t kVideoSurfaceClass[] = L"UnforgettableViewVideoSurface";
+constexpr wchar_t kPreviewClass[] = L"UnforgettableViewPreview";
 
 constexpr UINT kImageLoadedMessage = WM_APP + 1;
 constexpr UINT kMetadataLoadedMessage = WM_APP + 2;
 constexpr UINT kFolderScannedMessage = WM_APP + 3;
+constexpr UINT kProbeLoadedMessage = WM_APP + 4;
+constexpr UINT kThumbnailReadyMessage = WM_APP + 5;
+constexpr UINT kWaveformLoadedMessage = WM_APP + 6;
 
 constexpr UINT_PTR kSlideshowTimer = 1;
 constexpr UINT_PTR kStatusTimer = 2;
@@ -112,6 +116,41 @@ std::wstring join_path(const std::wstring& folder, const std::wstring& name) {
     return folder + L"\\" + name;
 }
 
+COLORREF gdi_color(D2D1_COLOR_F color) {
+    const auto channel = [](float value) -> BYTE {
+        return static_cast<BYTE>(
+            std::lround(std::clamp(value, 0.0f, 1.0f) * 255.0f));
+    };
+    return RGB(channel(color.r), channel(color.g), channel(color.b));
+}
+
+void register_gdi_fonts_once() {
+    static bool registered = false;
+    if (registered) {
+        return;
+    }
+    registered = true;
+    constexpr WORD kFontIds[] = { IDR_FONT_REGULAR, IDR_FONT_MEDIUM, IDR_FONT_SEMIBOLD,
+                                  IDR_FONT_BOLD, IDR_FONT_EXTRABOLD };
+    HMODULE module = GetModuleHandleW(nullptr);
+    for (const WORD id : kFontIds) {
+        HRSRC resource = FindResourceW(module, MAKEINTRESOURCEW(id), RT_RCDATA);
+        if (resource == nullptr) {
+            continue;
+        }
+        HGLOBAL loaded = LoadResource(module, resource);
+        if (loaded == nullptr) {
+            continue;
+        }
+        void* data = LockResource(loaded);
+        const DWORD size = SizeofResource(module, resource);
+        if (data != nullptr && size != 0) {
+            DWORD installed = 0;
+            AddFontMemResourceEx(data, size, nullptr, &installed);
+        }
+    }
+}
+
 std::wstring zoom_percent(float scale, float dpi_scale) {
     const int percent =
         static_cast<int>(std::lround(scale * dpi_scale * 100.0f));
@@ -125,6 +164,30 @@ std::wstring metadata_value(const media::Metadata& metadata, const std::wstring&
         }
     }
     return {};
+}
+
+std::wstring format_bits_per_second(std::int64_t bits) {
+    if (bits <= 0) {
+        return {};
+    }
+    if (bits >= 1000000) {
+        return core::format_decimal(static_cast<double>(bits) / 1000000.0, 1) + L" Mbps";
+    }
+    return core::format_decimal(static_cast<double>(bits) / 1000.0, 0) + L" kbps";
+}
+
+std::wstring format_frame_rate(double frame_rate) {
+    if (frame_rate <= 0.0) {
+        return {};
+    }
+    return core::format_decimal(frame_rate, 2) + L" fps";
+}
+
+std::wstring format_hertz(int hertz) {
+    if (hertz <= 0) {
+        return {};
+    }
+    return core::format_decimal(static_cast<double>(hertz) / 1000.0, 1) + L" kHz";
 }
 
 bool has_visible_extension(const std::wstring& path) {
@@ -141,6 +204,9 @@ MainWindow::~MainWindow() {
     image_loader_.Stop();
     metadata_loader_.Stop();
     folder_scanner_.Stop();
+    probe_loader_.Stop();
+    thumbnail_loader_.Stop();
+    waveform_loader_.Stop();
     if (window_ != nullptr && IsWindow(window_) != FALSE) {
         DestroyWindow(window_);
     }
@@ -166,7 +232,7 @@ bool MainWindow::Create(HINSTANCE instance, StartupOptions options, int show_com
     }
     core::set_language(settings_.language);
     grid_visible_ = settings_.grid_visible;
-    info_visible_ = settings_.info_visible;
+    info_visible_ = settings_.info_visible || options_.show_info;
 
     WNDCLASSEXW window_class{};
     window_class.cbSize = sizeof(window_class);
@@ -263,6 +329,7 @@ bool MainWindow::Initialize(std::wstring& error) {
         return false;
     }
     initialized_ = true;
+    register_gdi_fonts_once();
     ApplyTheme();
     ApplyLanguage();
 
@@ -376,9 +443,29 @@ bool MainWindow::Initialize(std::wstring& error) {
     }
     InitializePlayer();
 
+    WNDCLASSEXW preview_class{};
+    preview_class.cbSize = sizeof(preview_class);
+    preview_class.style = CS_DROPSHADOW;
+    preview_class.lpfnWndProc = &MainWindow::PreviewProc;
+    preview_class.hInstance = instance_;
+    preview_class.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    preview_class.lpszClassName = kPreviewClass;
+    if (RegisterClassExW(&preview_class) != 0 ||
+        GetLastError() == ERROR_CLASS_ALREADY_EXISTS) {
+        preview_window_ = CreateWindowExW(
+            WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT, kPreviewClass, L"",
+            WS_POPUP, 0, 0, 10, 10, window_, nullptr, instance_, this);
+        if (preview_window_ != nullptr) {
+            ShowWindow(preview_window_, SW_HIDE);
+        }
+    }
+
     image_loader_.Start(window_, kImageLoadedMessage);
     metadata_loader_.Start(window_, kMetadataLoadedMessage);
     folder_scanner_.Start(window_, kFolderScannedMessage);
+    probe_loader_.Start(window_, kProbeLoadedMessage);
+    thumbnail_loader_.Start(window_, kThumbnailReadyMessage);
+    waveform_loader_.Start(window_, kWaveformLoadedMessage);
     DragAcceptFiles(window_, TRUE);
     Layout();
     UpdateTabs();
@@ -832,6 +919,7 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
             toolbar_.OnMouseLeave();
             transport_.OnMouseLeave();
             transport_.ClosePopups();
+            HideTimelinePreview();
             if (tooltip_visible_) {
                 tooltip_visible_ = false;
                 tooltip_text_.clear();
@@ -923,6 +1011,7 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
         } else if (transport_.OnMouseLeave()) {
             changed = true;
         }
+        UpdateTimelinePreview();
 
         Tab* active = ActiveTab();
         const bool media_error = active != nullptr && !active->error.empty() && !tabs_.empty();
@@ -1007,6 +1096,7 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
         tab_strip_.OnMouseLeave();
         toolbar_.OnMouseLeave();
         transport_.OnMouseLeave();
+        HideTimelinePreview();
         if (empty_open_hovered_) {
             empty_open_hovered_ = false;
             InvalidateAll();
@@ -1062,12 +1152,14 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
                 if (transport_.capturing()) {
                     SetCapture(window_);
                 }
+                UpdateTimelinePreview();
                 InvalidateAll();
                 return 0;
             }
         }
         if (transport_.popup_open()) {
             transport_.ClosePopups();
+            UpdateTimelinePreview();
             InvalidateAll();
         }
 
@@ -1151,6 +1243,7 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
             }
             if (handled) {
                 InvalidateAll();
+                UpdateTimelinePreview();
                 return 0;
             }
         }
@@ -1299,6 +1392,18 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
         OnFolderScanned(reinterpret_cast<core::FolderScanResult*>(lparam));
         return 0;
 
+    case kProbeLoadedMessage:
+        OnProbeLoaded(reinterpret_cast<media::MediaProbe*>(lparam));
+        return 0;
+
+    case kThumbnailReadyMessage:
+        OnThumbnailReady(reinterpret_cast<media::ThumbnailResult*>(lparam));
+        return 0;
+
+    case kWaveformLoadedMessage:
+        OnWaveformLoaded(reinterpret_cast<media::WaveformData*>(lparam));
+        return 0;
+
     case WM_CLOSE:
         RememberPlayback();
         player_.Shutdown();
@@ -1312,6 +1417,9 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
         image_loader_.Stop();
         metadata_loader_.Stop();
         folder_scanner_.Stop();
+        probe_loader_.Stop();
+        thumbnail_loader_.Stop();
+        waveform_loader_.Stop();
         KillTimer(window_, kPlayerTimer);
         KillTimer(window_, kMediaClickTimer);
         PostQuitMessage(0);
@@ -1337,6 +1445,7 @@ void MainWindow::Layout() {
                                 ui::kTitleBarHeight + ui::kToolbarHeight));
     toolbar_.SetLocation(ActiveFolder());
     transport_.Layout(TransportRect());
+    HideTimelinePreview();
     UpdateVideoSurface();
 }
 
@@ -1628,33 +1737,300 @@ void MainWindow::PaintAudioView(D2D1_RECT_F area) {
     if (ID2D1SolidColorBrush* brush = renderer_.brush(theme_.window)) {
         target->FillRectangle(area, brush);
     }
+    const media::PlayerSnapshot& state = player_.state();
     const float center_x = (area.left + area.right) * 0.5f;
-    const float center_y = (area.top + area.bottom) * 0.5f;
-    draw_icon(renderer_, Icon::Music,
-              D2D1::RectF(center_x - 24.0f, center_y - 116.0f, center_x + 24.0f, center_y - 68.0f),
-              theme_.text_muted, 1.2f);
+    if (rect_width(area) < 280.0f || rect_height(area) < 220.0f) {
+        renderer_.draw_text(tab->title,
+                            D2D1::RectF(area.left, area.top, area.right, area.bottom - 12.0f),
+                            14.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD, theme_.text,
+                            DWRITE_TEXT_ALIGNMENT_CENTER);
+        renderer_.draw_text(core::friendly_type_name(tab->path),
+                            D2D1::RectF(area.left, area.bottom - 12.0f, area.right, area.bottom),
+                            11.0f, DWRITE_FONT_WEIGHT_REGULAR, theme_.text_muted,
+                            DWRITE_TEXT_ALIGNMENT_CENTER);
+        return;
+    }
+
+    const float panel_width = std::min(rect_width(area) - 96.0f, 720.0f);
+    const float panel_height = 168.0f;
+    const float block_height = panel_height + 78.0f;
+    const float top = area.top +
+                      std::max(24.0f, (rect_height(area) - block_height) * 0.5f - 12.0f);
+
     renderer_.draw_text(tab->title,
-                        D2D1::RectF(center_x - 280.0f, center_y - 50.0f, center_x + 280.0f,
-                                    center_y - 20.0f),
+                        D2D1::RectF(center_x - panel_width * 0.5f, top,
+                                    center_x + panel_width * 0.5f, top + 26.0f),
                         15.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD, theme_.text,
                         DWRITE_TEXT_ALIGNMENT_CENTER);
-    const media::PlayerSnapshot& state = player_.state();
     std::wstring detail = core::friendly_type_name(tab->path);
-    if (state.loaded && state.duration > 0.0) {
+    if (state.duration > 0.0) {
         detail += L" · ";
         detail += core::format_duration(state.duration);
     } else if (state.error.empty()) {
         detail = core::tr(L"Loading media…");
     }
     renderer_.draw_text(detail,
-                        D2D1::RectF(center_x - 220.0f, center_y - 12.0f, center_x + 220.0f,
-                                    center_y + 14.0f),
+                        D2D1::RectF(center_x - 240.0f, top + 28.0f, center_x + 240.0f,
+                                    top + 48.0f),
                         11.5f, DWRITE_FONT_WEIGHT_REGULAR, theme_.text_muted,
                         DWRITE_TEXT_ALIGNMENT_CENTER);
+
+    const D2D1_RECT_F panel = D2D1::RectF(center_x - panel_width * 0.5f, top + 64.0f,
+                                          center_x + panel_width * 0.5f,
+                                          top + 64.0f + panel_height);
+    ui::paint_floating_surface(renderer_, panel, 5, theme_, 12.0f);
+
+    const D2D1_RECT_F inner = inset(panel, 26.0f, 18.0f);
+    const bool have_waveform = waveform_.valid && !waveform_.peaks.empty() &&
+                               paths_equal(waveform_path_, tab->path);
+    const double duration = state.duration > 0.0
+                                ? state.duration
+                                : (have_waveform ? waveform_.duration : 0.0);
+    const double position = state.loaded ? state.position : 0.0;
+    renderer_.draw_text(core::format_timecode(position),
+                        D2D1::RectF(inner.left, inner.top, inner.left + 120.0f,
+                                    inner.top + 18.0f),
+                        10.5f, DWRITE_FONT_WEIGHT_MEDIUM, theme_.text_muted);
+    if (duration > 0.0) {
+        renderer_.draw_text(core::format_timecode(duration),
+                            D2D1::RectF(inner.right - 120.0f, inner.top, inner.right,
+                                        inner.top + 18.0f),
+                            10.5f, DWRITE_FONT_WEIGHT_MEDIUM, theme_.text_muted,
+                            DWRITE_TEXT_ALIGNMENT_TRAILING);
+    }
+
+    const D2D1_RECT_F plot = D2D1::RectF(inner.left, inner.top + 26.0f, inner.right,
+                                         inner.bottom - 2.0f);
+    if (!have_waveform) {
+        renderer_.draw_text(core::tr(waveform_loading_ ? L"Analyzing audio…" : L"No audio"),
+                            plot, 11.5f, DWRITE_FONT_WEIGHT_MEDIUM, theme_.text_muted,
+                            DWRITE_TEXT_ALIGNMENT_CENTER);
+        return;
+    }
+
+    const float progress =
+        duration > 0.0 ? static_cast<float>(std::clamp(position / duration, 0.0, 1.0)) : 0.0f;
+    const float playhead_x = plot.left + rect_width(plot) * progress;
+    const float middle_y = (plot.top + plot.bottom) * 0.5f;
+    const int bar_count = std::clamp(static_cast<int>(rect_width(plot) / 4.0f), 16, 200);
+    const float step = rect_width(plot) / static_cast<float>(bar_count);
+    const float bar_width = std::max(1.5f, step * 0.45f);
+    const float maximum_amplitude = rect_height(plot) * 0.46f;
+    for (int index = 0; index < bar_count; ++index) {
+        const float bar_center = plot.left + step * (static_cast<float>(index) + 0.5f);
+        const std::size_t peak_index = std::min(
+            waveform_.peaks.size() - 1,
+            static_cast<std::size_t>(static_cast<float>(index + 1) / static_cast<float>(bar_count) *
+                                     static_cast<float>(waveform_.peaks.size())));
+        const float peak = waveform_.peaks[peak_index];
+        const float amplitude =
+            std::max(1.5f, std::pow(peak, 0.7f) * maximum_amplitude);
+        const D2D1_COLOR_F color =
+            state.loaded && bar_center <= playhead_x ? theme_.accent : theme_.border_strong;
+        if (ID2D1SolidColorBrush* brush = renderer_.brush(color)) {
+            target->FillRoundedRectangle(
+                D2D1::RoundedRect(D2D1::RectF(bar_center - bar_width * 0.5f,
+                                              middle_y - amplitude,
+                                              bar_center + bar_width * 0.5f,
+                                              middle_y + amplitude),
+                                  bar_width * 0.5f, bar_width * 0.5f),
+                brush);
+        }
+    }
+
+    if (state.loaded && duration > 0.0) {
+        if (ID2D1SolidColorBrush* brush = renderer_.brush(theme_.accent)) {
+            target->FillRectangle(D2D1::RectF(playhead_x - 0.75f, plot.top - 6.0f,
+                                              playhead_x + 0.75f, plot.bottom + 4.0f),
+                                  brush);
+            target->FillEllipse(
+                D2D1::Ellipse(D2D1::Point2F(playhead_x, plot.top - 6.0f), 3.5f, 3.5f),
+                brush);
+        }
+    }
 }
 
 void MainWindow::PaintTransport() {
     transport_.Paint(renderer_, theme_, MakeTransportState());
+}
+
+void MainWindow::UpdateTimelinePreview() {
+    Tab* tab = ActiveTab();
+    const media::PlayerSnapshot& state = player_.state();
+    const bool want = preview_window_ != nullptr && TransportVisible() &&
+                      transport_.timeline_hover_active() && !transport_.popup_open() &&
+                      tab != nullptr && core::is_time_based(tab->kind) &&
+                      tab->kind != core::MediaKind::Audio && tab->error.empty() &&
+                      state.loaded && state.has_video && state.duration > 0.0;
+    if (!want) {
+        HideTimelinePreview();
+        return;
+    }
+    const double seconds = transport_.timeline_hover_seconds();
+    const double bucket = std::floor(seconds * 2.0) / 2.0;
+    const std::wstring key = ThumbnailKey(tab->path, bucket, 320, 180);
+    const auto pixels = thumbnail_pixels_.find(key);
+    if (pixels == thumbnail_pixels_.end()) {
+        RequestThumbnail(tab->path, tab->kind, bucket, 320, 180);
+        HideTimelinePreview();
+        return;
+    }
+    ShowTimelinePreview(pixels->second, seconds, key);
+}
+
+void MainWindow::ShowTimelinePreview(const media::ThumbnailImage& image, double seconds,
+                                     const std::wstring& key) {
+    if (preview_window_ == nullptr || !image.valid()) {
+        return;
+    }
+    constexpr int kMaxWidth = 240;
+    constexpr int kMaxHeight = 135;
+    const float image_scale = std::min(
+        { static_cast<float>(kMaxWidth) / static_cast<float>(image.width),
+          static_cast<float>(kMaxHeight) / static_cast<float>(image.height), 1.0f });
+    const int display_width =
+        std::max(1, static_cast<int>(std::lround(image.width * image_scale)));
+    const int display_height =
+        std::max(1, static_cast<int>(std::lround(image.height * image_scale)));
+    constexpr int kBorder = 1;
+    constexpr int kFooter = 22;
+    const int panel_width = display_width + kBorder * 2;
+    const int panel_height = display_height + kFooter + kBorder * 2;
+
+    float left = transport_.timeline_hover_x() - panel_width * 0.5f;
+    left = std::clamp(left, 8.0f, std::max(8.0f, renderer_.width() - panel_width - 8.0f));
+    float top = transport_.bounds().top - panel_height - 10.0f;
+    top = std::max(8.0f, top);
+
+    POINT origin{ 0, 0 };
+    ClientToScreen(window_, &origin);
+    const float scale = DipScale();
+    const int pixel_width = std::max(1, static_cast<int>(std::lround(panel_width * scale)));
+    const int pixel_height = std::max(1, static_cast<int>(std::lround(panel_height * scale)));
+    const int x = origin.x + static_cast<int>(std::lround(left * scale));
+    const int y = origin.y + static_cast<int>(std::lround(top * scale));
+
+    if (key != preview_key_) {
+        preview_key_ = key;
+        preview_pixels_ = image.pixels;
+        preview_pixel_width_ = image.width;
+        preview_pixel_height_ = image.height;
+        preview_display_width_ = display_width;
+        preview_display_height_ = display_height;
+        preview_timecode_ = core::format_timecode(seconds);
+        const int radius = std::max(4, static_cast<int>(std::lround(10.0f * scale)));
+        HRGN region = CreateRoundRectRgn(0, 0, pixel_width + 1, pixel_height + 1, radius, radius);
+        SetWindowRgn(preview_window_, region, TRUE);
+        InvalidateRect(preview_window_, nullptr, FALSE);
+    }
+    SetWindowPos(preview_window_, HWND_TOPMOST, x, y, pixel_width, pixel_height,
+                 SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    preview_visible_ = true;
+}
+
+void MainWindow::HideTimelinePreview() {
+    if (preview_window_ != nullptr && preview_visible_) {
+        ShowWindow(preview_window_, SW_HIDE);
+    }
+    preview_visible_ = false;
+}
+
+void MainWindow::PaintPreviewWindow(HWND window) {
+    PAINTSTRUCT paint{};
+    HDC dc = BeginPaint(window, &paint);
+    if (dc == nullptr) {
+        return;
+    }
+    RECT client{};
+    GetClientRect(window, &client);
+    const int width = client.right;
+    const int height = client.bottom;
+    if (width <= 0 || height <= 0) {
+        EndPaint(window, &paint);
+        return;
+    }
+
+    HDC memory = CreateCompatibleDC(dc);
+    HBITMAP back = CreateCompatibleBitmap(dc, width, height);
+    HGDIOBJ old_bitmap = SelectObject(memory, back);
+
+    HBRUSH background = CreateSolidBrush(gdi_color(theme_.raised));
+    FillRect(memory, &client, background);
+    DeleteObject(background);
+
+    if (preview_display_width_ > 0 && preview_display_height_ > 0 &&
+        preview_pixel_width_ > 0 && preview_pixel_height_ > 0 &&
+        preview_pixels_.size() >= static_cast<std::size_t>(preview_pixel_width_) *
+                                     preview_pixel_height_ * 4) {
+        BITMAPINFO info{};
+        info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+        info.bmiHeader.biWidth = static_cast<LONG>(preview_pixel_width_);
+        info.bmiHeader.biHeight = -static_cast<LONG>(preview_pixel_height_);
+        info.bmiHeader.biPlanes = 1;
+        info.bmiHeader.biBitCount = 32;
+        info.bmiHeader.biCompression = BI_RGB;
+        SetStretchBltMode(memory, HALFTONE);
+        StretchDIBits(memory, 1, 1, preview_display_width_, preview_display_height_, 0, 0,
+                      static_cast<int>(preview_pixel_width_),
+                      static_cast<int>(preview_pixel_height_), preview_pixels_.data(), &info,
+                      DIB_RGB_COLORS, SRCCOPY);
+    }
+
+    RECT footer{ 1, preview_display_height_ + 1, width - 1, height - 1 };
+    HBRUSH footer_brush = CreateSolidBrush(gdi_color(theme_.chrome));
+    FillRect(memory, &footer, footer_brush);
+    DeleteObject(footer_brush);
+
+    SetBkMode(memory, TRANSPARENT);
+    SetTextColor(memory, gdi_color(theme_.text_secondary));
+    const int dpi = static_cast<int>(GetDpiForWindow(window));
+    HFONT font = CreateFontW(-MulDiv(11, dpi, 72), 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
+                             DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                             CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Manrope");
+    HGDIOBJ old_font = SelectObject(memory, font);
+    RECT text_rect = footer;
+    DrawTextW(memory, preview_timecode_.c_str(), -1, &text_rect,
+              DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    SelectObject(memory, old_font);
+    DeleteObject(font);
+
+    HBRUSH border_brush = CreateSolidBrush(gdi_color(theme_.border_strong));
+    FrameRect(memory, &client, border_brush);
+    DeleteObject(border_brush);
+
+    BitBlt(dc, 0, 0, width, height, memory, 0, 0, SRCCOPY);
+
+    SelectObject(memory, old_bitmap);
+    DeleteObject(back);
+    DeleteDC(memory);
+    EndPaint(window, &paint);
+}
+
+LRESULT CALLBACK MainWindow::PreviewProc(HWND window, UINT message, WPARAM wparam,
+                                         LPARAM lparam) {
+    MainWindow* self = reinterpret_cast<MainWindow*>(
+        GetWindowLongPtrW(window, GWLP_USERDATA));
+    switch (message) {
+    case WM_NCCREATE: {
+        auto* create = reinterpret_cast<CREATESTRUCTW*>(lparam);
+        SetWindowLongPtrW(window, GWLP_USERDATA,
+                          reinterpret_cast<LONG_PTR>(create->lpCreateParams));
+        return TRUE;
+    }
+    case WM_PAINT:
+        if (self != nullptr) {
+            self->PaintPreviewWindow(window);
+            return 0;
+        }
+        break;
+    case WM_ERASEBKGND:
+        return 1;
+    case WM_NCHITTEST:
+        return HTTRANSPARENT;
+    default:
+        break;
+    }
+    return DefWindowProcW(window, message, wparam, lparam);
 }
 
 void MainWindow::PaintGrid(D2D1_RECT_F area) {
@@ -1722,22 +2098,49 @@ void MainWindow::PaintGrid(D2D1_RECT_F area) {
             target->FillRoundedRectangle(D2D1::RoundedRect(image_well, 6.0f, 6.0f), brush);
         }
         const core::MediaKind kind = core::media_kind_for_path(tab->folder_files[index]);
-        Icon icon = Icon::File;
-        if (kind == core::MediaKind::Video) {
-            icon = Icon::Videos;
-        } else if (kind == core::MediaKind::Audio) {
-            icon = Icon::Music;
-        } else if (kind == core::MediaKind::Animation || kind == core::MediaKind::Image) {
-            icon = Icon::Pictures;
+        bool painted_thumbnail = false;
+        if (kind != core::MediaKind::Audio && kind != core::MediaKind::None) {
+            const std::wstring key = ThumbnailKey(tab->folder_files[index], 0.0, 320, 224);
+            if (ID2D1Bitmap* thumbnail = LookupThumbnail(key); thumbnail != nullptr) {
+                const D2D1_SIZE_F size = thumbnail->GetSize();
+                if (size.width > 0.0f && size.height > 0.0f) {
+                    const D2D1_RECT_F well = inset(image_well, 2.0f);
+                    const float scale = std::min(rect_width(well) / size.width,
+                                                 rect_height(well) / size.height);
+                    const float width = size.width * scale;
+                    const float height = size.height * scale;
+                    const float center_x = (well.left + well.right) * 0.5f;
+                    const float center_y = (well.top + well.bottom) * 0.5f;
+                    const D2D1_RECT_F destination =
+                        D2D1::RectF(center_x - width * 0.5f, center_y - height * 0.5f,
+                                    center_x + width * 0.5f, center_y + height * 0.5f);
+                    target->DrawBitmap(thumbnail, destination, 1.0f,
+                                       D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+                    painted_thumbnail = true;
+                }
+            } else {
+                RequestThumbnail(tab->folder_files[index], kind, 0.0, 320, 224);
+            }
         }
-        const float icon_size = 28.0f;
-        const D2D1_RECT_F icon_rect = D2D1::RectF(
-            (image_well.left + image_well.right - icon_size) * 0.5f,
-            (image_well.top + image_well.bottom - icon_size) * 0.5f,
-            (image_well.left + image_well.right + icon_size) * 0.5f,
-            (image_well.top + image_well.bottom + icon_size) * 0.5f);
-        draw_icon(renderer_, icon, icon_rect,
-                  selected ? theme_.selection_text_secondary : theme_.text_muted, 1.1f);
+        if (!painted_thumbnail) {
+            Icon icon = Icon::File;
+            if (kind == core::MediaKind::Video) {
+                icon = Icon::Videos;
+            } else if (kind == core::MediaKind::Audio) {
+                icon = Icon::Music;
+            } else if (kind == core::MediaKind::Animation ||
+                       kind == core::MediaKind::Image) {
+                icon = Icon::Pictures;
+            }
+            const float icon_size = 28.0f;
+            const D2D1_RECT_F icon_rect = D2D1::RectF(
+                (image_well.left + image_well.right - icon_size) * 0.5f,
+                (image_well.top + image_well.bottom - icon_size) * 0.5f,
+                (image_well.left + image_well.right + icon_size) * 0.5f,
+                (image_well.top + image_well.bottom + icon_size) * 0.5f);
+            draw_icon(renderer_, icon, icon_rect,
+                      selected ? theme_.selection_text_secondary : theme_.text_muted, 1.1f);
+        }
 
         const std::wstring name = core::file_name(tab->folder_files[index]);
         const D2D1_RECT_F name_rect = D2D1::RectF(tile.left + 10.0f, image_well.bottom + 6.0f,
@@ -1842,6 +2245,75 @@ void MainWindow::PaintInfoPanel(D2D1_RECT_F area) {
             }
             y += row_height;
             content_bottom = y;
+        }
+    }
+
+    if (tab != nullptr && core::is_time_based(tab->kind)) {
+        y += 10.0f;
+        renderer_.draw_tracked_text(core::tr(L"Media"),
+                                    D2D1::RectF(content_left, y, area.right - 16.0f,
+                                                y + 18.0f),
+                                    9.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD, theme_.text_muted,
+                                    1.4f);
+        y += 22.0f;
+        const auto paint_probe_row = [&](const std::wstring& label,
+                                         const std::wstring& value) {
+            const float label_height = 14.0f;
+            const float value_height = renderer_.measure_wrapped_text_height(
+                value, value_width, 12.5f, DWRITE_FONT_WEIGHT_MEDIUM);
+            const float row_height = std::max(34.0f, label_height + value_height + 10.0f);
+            if (y + row_height >= area.top && y <= area.bottom) {
+                renderer_.draw_text(label,
+                                    D2D1::RectF(content_left, y, value_left, y + label_height),
+                                    10.5f, DWRITE_FONT_WEIGHT_REGULAR, theme_.text_muted);
+                renderer_.draw_text(value,
+                                    D2D1::RectF(value_left, y, value_left + value_width,
+                                                y + value_height),
+                                    12.5f, DWRITE_FONT_WEIGHT_MEDIUM, theme_.text,
+                                    DWRITE_TEXT_ALIGNMENT_LEADING,
+                                    DWRITE_PARAGRAPH_ALIGNMENT_NEAR, true);
+            }
+            y += row_height;
+            content_bottom = y;
+        };
+        if (!probe_.valid) {
+            renderer_.draw_text(core::tr(probe_loading_ ? L"Analyzing media…"
+                                                        : L"No media info"),
+                                D2D1::RectF(content_left, y, area.right - 16.0f, y + 24.0f),
+                                11.5f, DWRITE_FONT_WEIGHT_REGULAR, theme_.text_muted);
+            y += 24.0f;
+            content_bottom = y;
+        } else {
+            if (!probe_.container.empty()) {
+                paint_probe_row(core::tr(L"Container"), probe_.container);
+            }
+            if (!probe_.video_codec.empty()) {
+                paint_probe_row(core::tr(L"Video codec"), probe_.video_codec);
+            }
+            if (probe_.video_width > 0 && probe_.video_height > 0) {
+                paint_probe_row(core::tr(L"Dimensions"),
+                                std::to_wstring(probe_.video_width) + L" × " +
+                                    std::to_wstring(probe_.video_height));
+            }
+            if (probe_.frame_rate > 0.0) {
+                paint_probe_row(core::tr(L"Frame rate"),
+                                format_frame_rate(probe_.frame_rate));
+            }
+            if (probe_.bitrate > 0) {
+                paint_probe_row(core::tr(L"Bitrate"),
+                                format_bits_per_second(probe_.bitrate));
+            }
+            if (!probe_.audio_codec.empty()) {
+                paint_probe_row(core::tr(L"Audio codec"), probe_.audio_codec);
+            }
+            if (probe_.audio_channels > 0) {
+                paint_probe_row(core::tr(L"Channels"),
+                                std::to_wstring(probe_.audio_channels));
+            }
+            if (probe_.audio_sample_rate > 0) {
+                paint_probe_row(core::tr(L"Sample rate"),
+                                format_hertz(probe_.audio_sample_rate));
+            }
         }
     }
 
@@ -2145,6 +2617,13 @@ void MainWindow::LoadActiveTab() {
         image_bitmap_.Reset();
         image_data_ = {};
         metadata_ = {};
+        probe_ = {};
+        probe_loading_ = false;
+        waveform_ = {};
+        waveform_path_.clear();
+        waveform_loading_ = false;
+        ++probe_request_;
+        ++waveform_request_;
         UpdateTabs();
         UpdateWindowTitle();
         UpdateToolbarState();
@@ -2156,6 +2635,12 @@ void MainWindow::LoadActiveTab() {
     checker_brush_.Reset();
     image_data_ = {};
     metadata_ = {};
+    probe_ = {};
+    probe_loading_ = false;
+    waveform_ = {};
+    waveform_path_.clear();
+    waveform_loading_ = false;
+    HideTimelinePreview();
     tab->error.clear();
     image_loading_ = false;
     metadata_loading_ = true;
@@ -2195,6 +2680,16 @@ void MainWindow::LoadActiveTab() {
     }
 
     metadata_loader_.Request(tab->path, metadata_request_);
+    if (core::is_time_based(tab->kind)) {
+        RequestProbeForActiveTab();
+    } else {
+        ++probe_request_;
+    }
+    if (tab->kind == core::MediaKind::Audio) {
+        RequestWaveformForActiveTab();
+    } else {
+        ++waveform_request_;
+    }
     StartFolderScan();
     UpdateVideoSurface();
 
@@ -2222,6 +2717,29 @@ void MainWindow::RequestMetadataForActiveTab() {
     ++metadata_request_;
     metadata_loading_ = true;
     metadata_loader_.Request(tab->path, metadata_request_);
+}
+
+void MainWindow::RequestProbeForActiveTab() {
+    Tab* tab = ActiveTab();
+    if (tab == nullptr || !core::is_time_based(tab->kind)) {
+        return;
+    }
+    probe_ = {};
+    probe_loading_ = true;
+    ++probe_request_;
+    probe_loader_.Request(tab->path, probe_request_);
+}
+
+void MainWindow::RequestWaveformForActiveTab() {
+    Tab* tab = ActiveTab();
+    if (tab == nullptr || tab->kind != core::MediaKind::Audio) {
+        return;
+    }
+    waveform_ = {};
+    waveform_path_ = tab->path;
+    waveform_loading_ = true;
+    ++waveform_request_;
+    waveform_loader_.Request(tab->path, 1600, waveform_request_);
 }
 
 void MainWindow::InitializePlayer() {
@@ -2602,6 +3120,126 @@ void MainWindow::OnFolderScanned(core::FolderScanResult* raw) {
         }
     }
     ActivateFolderResult(*result);
+}
+
+void MainWindow::OnProbeLoaded(media::MediaProbe* raw) {
+    std::unique_ptr<media::MediaProbe> probe(raw);
+    if (!probe || probe->request != probe_request_) {
+        return;
+    }
+    probe_ = std::move(*probe);
+    probe_loading_ = false;
+    if (info_visible_) {
+        InvalidateAll();
+    }
+}
+
+void MainWindow::OnThumbnailReady(media::ThumbnailResult* raw) {
+    std::unique_ptr<media::ThumbnailResult> result(raw);
+    if (!result) {
+        return;
+    }
+    thumbnail_pending_.erase(result->key);
+    if (!result->image.valid()) {
+        return;
+    }
+    thumbnail_bytes_ += result->image.pixels.size();
+    thumbnail_pixels_[result->key] = std::move(result->image);
+    thumbnail_order_.push_back(result->key);
+    TrimThumbnailCache();
+    UpdateTimelinePreview();
+    InvalidateAll();
+}
+
+void MainWindow::OnWaveformLoaded(media::WaveformData* raw) {
+    std::unique_ptr<media::WaveformData> waveform(raw);
+    if (!waveform || waveform->request != waveform_request_) {
+        return;
+    }
+    waveform_loading_ = false;
+    Tab* tab = ActiveTab();
+    if (tab == nullptr || tab->kind != core::MediaKind::Audio ||
+        !paths_equal(tab->path, waveform_path_)) {
+        InvalidateAll();
+        return;
+    }
+    waveform_ = std::move(*waveform);
+    InvalidateAll();
+}
+
+std::wstring MainWindow::ThumbnailKey(const std::wstring& path, double seconds, int max_width,
+                                      int max_height) const {
+    wchar_t suffix[64] = {};
+    swprintf_s(suffix, L"|%.1f|%d|%d", seconds, max_width, max_height);
+    return path + suffix;
+}
+
+void MainWindow::RequestThumbnail(std::wstring path, core::MediaKind kind, double seconds,
+                                  int max_width, int max_height) {
+    const std::wstring key = ThumbnailKey(path, seconds, max_width, max_height);
+    if (thumbnail_bitmaps_.contains(key) || thumbnail_pixels_.contains(key) ||
+        thumbnail_pending_.contains(key)) {
+        return;
+    }
+    if (thumbnail_pending_.size() >= 96) {
+        return;
+    }
+    thumbnail_pending_.insert(key);
+    media::ThumbnailRequest request;
+    request.key = key;
+    request.path = std::move(path);
+    request.kind = kind;
+    request.seconds = seconds;
+    request.max_width = max_width;
+    request.max_height = max_height;
+    thumbnail_loader_.Request(std::move(request));
+}
+
+ID2D1Bitmap* MainWindow::LookupThumbnail(const std::wstring& key) {
+    const std::uint64_t generation = renderer_.target_generation();
+    if (generation != thumbnail_generation_) {
+        thumbnail_generation_ = generation;
+        thumbnail_bitmaps_.clear();
+    }
+    if (const auto found = thumbnail_bitmaps_.find(key); found != thumbnail_bitmaps_.end()) {
+        return found->second.Get();
+    }
+    const auto pixels = thumbnail_pixels_.find(key);
+    if (pixels == thumbnail_pixels_.end()) {
+        return nullptr;
+    }
+    ComPtr<ID2D1Bitmap> bitmap = renderer_.create_bitmap_from_pixels(
+        pixels->second.pixels.data(), pixels->second.width, pixels->second.height,
+        pixels->second.width * 4);
+    if (!bitmap) {
+        return nullptr;
+    }
+    thumbnail_bytes_ = thumbnail_bytes_ > pixels->second.pixels.size()
+                           ? thumbnail_bytes_ - pixels->second.pixels.size()
+                           : 0;
+    ID2D1Bitmap* raw = bitmap.Get();
+    thumbnail_bitmaps_[key] = std::move(bitmap);
+    thumbnail_pixels_.erase(pixels);
+    return raw;
+}
+
+void MainWindow::TrimThumbnailCache() {
+    constexpr std::size_t kMaxBytes = 96ull * 1024ull * 1024ull;
+    constexpr std::size_t kMaxEntries = 320;
+    while (!thumbnail_order_.empty() &&
+           (thumbnail_bytes_ > kMaxBytes ||
+            thumbnail_pixels_.size() + thumbnail_bitmaps_.size() > kMaxEntries)) {
+        const std::wstring key = std::move(thumbnail_order_.front());
+        thumbnail_order_.pop_front();
+        if (const auto pixels = thumbnail_pixels_.find(key); pixels != thumbnail_pixels_.end()) {
+            thumbnail_bytes_ = thumbnail_bytes_ > pixels->second.pixels.size()
+                                   ? thumbnail_bytes_ - pixels->second.pixels.size()
+                                   : 0;
+            thumbnail_pixels_.erase(pixels);
+            continue;
+        }
+        thumbnail_bitmaps_.erase(key);
+    }
 }
 
 void MainWindow::FinishScreenshot() {

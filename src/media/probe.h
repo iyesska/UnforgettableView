@@ -27,6 +27,7 @@ struct MediaStreamInfo {
 };
 
 struct MediaProbe {
+    std::uint64_t request = 0;
     bool valid = false;
     std::wstring error;
     std::wstring container;

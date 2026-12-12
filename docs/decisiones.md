@@ -1,18 +1,19 @@
 # Decision log
 
-UnforgettableView is in product definition. Each decision below is recorded with its rationale once confirmed; nothing is final while the cell reads _pending_.
+Each decision below is confirmed and recorded with its rationale. Open questions are kept
+in the product brief; superseded entries are marked instead of deleted.
 
 | # | Decision | Value | Notes |
 | --- | --- | --- | --- |
-| 1 | Application stack | _pending_ | Native C++23 + Direct2D is the incumbent house style. |
-| 2 | Video engine | _pending_ | Must support precise reverse seeking and frame stepping. |
-| 3 | Video formats | _pending_ | |
-| 4 | Image formats | _pending_ | |
-| 5 | Navigation model | _pending_ | |
-| 6 | Image features in v1 | _pending_ | |
-| 7 | Video features in v1 | _pending_ | |
-| 8 | Audio support | _pending_ | |
-| 9 | Windows integration | _pending_ | |
-| 10 | UI language and themes | _pending_ | |
-| 11 | Distribution | _pending_ | |
-| 12 | Reuse of the Unforgettable design system | _pending_ | |
+| 1 | Application stack | Native C++23 + Win32 + Direct2D/DirectWrite/WIC, built with MSVC + CMake + Ninja | No Electron, Chromium or JavaScript runtime. Reuses the Unforgettable renderer, theme and icon language. |
+| 2 | Video engine | libmpv embedded through `wid`; one playback path for every time-based file | FFmpeg libraries are used only for probing, thumbnails and waveforms, never as a second player. |
+| 3 | Video formats | Everything libmpv/FFmpeg can open: MP4, MKV, WebM, MOV, AVI, TS, MPEG, VOB, WMV, FLV, OGV… | HDR and 4K/8K files play through the same path. |
+| 4 | Image formats | WIC decoders: JPEG, PNG, BMP, GIF, TIFF, ICO, JPEG XL, AVIF/HEIF and RAW when the matching Windows codec is installed | No decoding on the UI thread. Animated GIF/WebP play through mpv. |
+| 5 | Navigation | Tabs, next/previous within the folder, thumbnail grid, drag & drop and command line | Folder scans run off-thread and feed the grid and the tab history. |
+| 6 | Image features in v1 | Zoom, pan, rotate, fit/fill, fullscreen, slideshow, transparency checkerboard, EXIF/metadata panel | No A/B compare. The viewer never edits files. |
+| 7 | Video features in v1 | ±1 frame stepping, scrub with thumbnail preview, 0.1×–8× speed including reverse, A-B loop, timeline markers, audio/subtitle track selection, external subtitles, chapters | Transport bar is docked below the picture, never a permanent overlay. |
+| 8 | Audio support | mpv playback with an FFmpeg-decoded waveform, click-to-seek and the shared transport bar | One engine for audio and video; the waveform is analysis only. |
+| 9 | Windows integration | Open with, default viewer registration, Explorer context menu, delete to Recycle Bin, rename, show in folder, installer and portable build | File actions stay inside the viewer and confirm destructive steps. |
+| 10 | UI language and themes | Spanish and English with system-language detection; dark and light themes; Manrope typography | Every user-visible string goes through `core::tr`. |
+| 11 | Distribution | Installer plus portable ZIP, both produced by GitHub Actions releases | Runtime DLLs are fetched at build/CI time because they exceed the repository size limit. |
+| 12 | Reuse of the Unforgettable design system | `.opencode/skills/unforgettable-design/SKILL.md` is the authority for color, type, spacing, motion and accessibility | The skill overrides generic design guidance in this repository. |

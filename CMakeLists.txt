@@ -49,12 +49,16 @@ set(UF_SOURCES
 
     src/core/text/format.cpp
     src/core/text/localization.cpp
+    src/core/text/utf8.cpp
 
     src/media/image.cpp
     src/media/image_loader.cpp
     src/media/metadata.cpp
     src/media/metadata_loader.cpp
     src/media/player.cpp
+    src/media/probe.cpp
+    src/media/thumbnail.cpp
+    src/media/waveform.cpp
 
     src/platform/windows/system_theme.cpp
     src/platform/windows/win32_error.cpp
@@ -129,6 +133,43 @@ if(EXISTS "${UF_MPV_DLL}")
         VERBATIM)
 else()
     message(STATUS "libmpv-2.dll not found in third_party/mpv; fetch it with scripts/fetch-deps.ps1")
+endif()
+
+# FFmpeg provides probing, grid thumbnails, timeline previews and audio
+# waveforms. libmpv remains the only playback engine.
+set(UF_FFMPEG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/ffmpeg")
+if(EXISTS "${UF_FFMPEG_DIR}/include/libavformat/avformat.h" AND
+   EXISTS "${UF_FFMPEG_DIR}/lib/avformat.lib")
+    target_compile_definitions(UnforgettableView PRIVATE UF_HAVE_FFMPEG=1)
+    if(MSVC)
+        target_compile_options(UnforgettableView PRIVATE
+            "/external:W0"
+            "/external:I${UF_FFMPEG_DIR}/include")
+    else()
+        target_include_directories(UnforgettableView PRIVATE "${UF_FFMPEG_DIR}/include")
+    endif()
+    target_link_directories(UnforgettableView PRIVATE "${UF_FFMPEG_DIR}/lib")
+    target_link_libraries(UnforgettableView PRIVATE
+        avformat
+        avcodec
+        avutil
+        swscale
+        swresample
+    )
+
+    file(GLOB UF_FFMPEG_DLLS "${UF_FFMPEG_DIR}/bin/*.dll")
+    list(FILTER UF_FFMPEG_DLLS INCLUDE REGEX "(avcodec|avformat|avutil|swscale|swresample)-")
+    foreach(UF_FFMPEG_DLL IN LISTS UF_FFMPEG_DLLS)
+        get_filename_component(UF_FFMPEG_DLL_NAME "${UF_FFMPEG_DLL}" NAME)
+        add_custom_command(TARGET UnforgettableView POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                    "${UF_FFMPEG_DLL}"
+                    "$<TARGET_FILE_DIR:UnforgettableView>/${UF_FFMPEG_DLL_NAME}"
+            COMMENT "Copying ${UF_FFMPEG_DLL_NAME} next to UnforgettableView.exe"
+            VERBATIM)
+    endforeach()
+else()
+    message(STATUS "FFmpeg dev libraries not found in third_party/ffmpeg; probe, thumbnails and waveforms are disabled")
 endif()
 
 # ---------------------------------------------------------------------------

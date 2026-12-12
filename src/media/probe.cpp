@@ -215,22 +215,6 @@ MediaProbe probe_media(const std::wstring& path) {
         }
     }
 
-    for (const MediaStreamInfo& stream : probe.video_streams) {
-        if (!stream.attached_pic) {
-            probe.video_codec = stream.codec;
-            probe.video_width = stream.width;
-            probe.video_height = stream.height;
-            probe.frame_rate = stream.frame_rate;
-            break;
-        }
-    }
-    for (const MediaStreamInfo& stream : probe.audio_streams) {
-        probe.audio_codec = stream.codec;
-        probe.audio_channels = stream.channels;
-        probe.audio_sample_rate = stream.sample_rate;
-        break;
-    }
-
     avformat_close_input(&format);
 #endif
     return probe;
@@ -290,6 +274,7 @@ void ProbeLoader::ThreadMain() {
         }
 
         auto* result = new MediaProbe(probe_media(path));
+        result->request = request;
         if (window_ != nullptr && completion_message_ != 0) {
             PostMessageW(window_, completion_message_, static_cast<WPARAM>(request),
                          reinterpret_cast<LPARAM>(result));

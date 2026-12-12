@@ -9,6 +9,9 @@
 #include "media/metadata.h"
 #include "media/metadata_loader.h"
 #include "media/player.h"
+#include "media/probe.h"
+#include "media/thumbnail.h"
+#include "media/waveform.h"
 #include "ui/components/tab_strip.h"
 #include "ui/components/title_bar.h"
 #include "ui/components/toolbar.h"
@@ -19,7 +22,10 @@
 #include <windows.h>
 
 #include <cstdint>
+#include <deque>
 #include <string>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace uf::app {
@@ -41,6 +47,7 @@ struct StartupOptions {
     bool force_light = false;
     bool force_english = false;
     bool force_spanish = false;
+    bool show_info = false;
 };
 
 class MainWindow {
@@ -87,6 +94,11 @@ private:
     void PaintErrorState(D2D1_RECT_F area, const std::wstring& message);
     void PaintAudioView(D2D1_RECT_F area);
     void PaintTransport();
+    void UpdateTimelinePreview();
+    void ShowTimelinePreview(const media::ThumbnailImage& image, double seconds,
+                             const std::wstring& key);
+    void HideTimelinePreview();
+    void PaintPreviewWindow(HWND window);
     void PaintGrid(D2D1_RECT_F area);
     void PaintInfoPanel(D2D1_RECT_F area);
     void PaintStatusBar(D2D1_RECT_F area);
@@ -114,6 +126,18 @@ private:
     void OnImageLoaded(media::ImageData* image);
     void OnMetadataLoaded(media::Metadata* metadata);
     void OnFolderScanned(core::FolderScanResult* result);
+    void OnProbeLoaded(media::MediaProbe* probe);
+    void OnThumbnailReady(media::ThumbnailResult* result);
+    void OnWaveformLoaded(media::WaveformData* waveform);
+
+    void RequestProbeForActiveTab();
+    void RequestWaveformForActiveTab();
+    void RequestThumbnail(std::wstring path, core::MediaKind kind, double seconds,
+                          int max_width, int max_height);
+    [[nodiscard]] ID2D1Bitmap* LookupThumbnail(const std::wstring& key);
+    [[nodiscard]] std::wstring ThumbnailKey(const std::wstring& path, double seconds,
+                                            int max_width, int max_height) const;
+    void TrimThumbnailCache();
     void FinishScreenshot();
 
     void InitializePlayer();
@@ -129,6 +153,7 @@ private:
     void AttachVideoMouseForwarding();
     static LRESULT CALLBACK VideoChildProc(HWND window, UINT message, WPARAM wparam,
                                            LPARAM lparam, UINT_PTR subclass, DWORD_PTR ref);
+    static LRESULT CALLBACK PreviewProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
     [[nodiscard]] TransportState MakeTransportState() const;
     [[nodiscard]] bool TransportVisible() const;
     [[nodiscard]] D2D1_RECT_F TransportRect() const;
@@ -190,6 +215,15 @@ private:
 
     media::Player player_;
     HWND video_surface_ = nullptr;
+    HWND preview_window_ = nullptr;
+    bool preview_visible_ = false;
+    std::wstring preview_key_;
+    std::wstring preview_timecode_;
+    std::vector<std::uint8_t> preview_pixels_;
+    std::uint32_t preview_pixel_width_ = 0;
+    std::uint32_t preview_pixel_height_ = 0;
+    int preview_display_width_ = 0;
+    int preview_display_height_ = 0;
     bool player_ready_ = false;
     bool player_scrubbing_ = false;
     bool player_resume_after_scrub_ = false;
@@ -203,11 +237,29 @@ private:
     media::ImageLoader image_loader_;
     media::MetadataLoader metadata_loader_;
     core::FolderScanner folder_scanner_;
+    media::ProbeLoader probe_loader_;
+    media::ThumbnailLoader thumbnail_loader_;
+    media::WaveformLoader waveform_loader_;
     std::uint64_t image_request_ = 0;
     std::uint64_t metadata_request_ = 0;
     std::uint64_t folder_request_ = 0;
+    std::uint64_t probe_request_ = 0;
+    std::uint64_t waveform_request_ = 0;
     bool pending_folder_open_ = false;
     std::wstring pending_folder_path_;
+
+    media::MediaProbe probe_;
+    bool probe_loading_ = false;
+    media::WaveformData waveform_;
+    std::wstring waveform_path_;
+    bool waveform_loading_ = false;
+
+    std::unordered_map<std::wstring, media::ThumbnailImage> thumbnail_pixels_;
+    std::unordered_map<std::wstring, Microsoft::WRL::ComPtr<ID2D1Bitmap>> thumbnail_bitmaps_;
+    std::unordered_set<std::wstring> thumbnail_pending_;
+    std::deque<std::wstring> thumbnail_order_;
+    std::size_t thumbnail_bytes_ = 0;
+    std::uint64_t thumbnail_generation_ = 0;
 
     Microsoft::WRL::ComPtr<ID2D1Bitmap> image_bitmap_;
     Microsoft::WRL::ComPtr<ID2D1BitmapBrush> checker_brush_;
