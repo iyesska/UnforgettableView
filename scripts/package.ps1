@@ -98,6 +98,7 @@ foreach ($dll in $dlls) {
 
 $documents = @(
     @{ Source = (Join-Path $root 'README.md'); Target = 'README.md' },
+    @{ Source = (Join-Path $root 'CHANGELOG.md'); Target = 'CHANGELOG.md' },
     @{ Source = (Join-Path $root 'LICENSE'); Target = 'LICENSE' }
 )
 foreach ($document in $documents) {

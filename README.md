@@ -12,8 +12,11 @@ backwards, frame by frame.
 playback engine, docked transport bar, media probing, folder thumbnails, audio waveform
 with click-and-drag seeking, timeline preview, file command menu, Windows shell integration
 (Open with, Explorer context menu, default viewer registration), the per-user installer and
-the portable build are implemented. The GitHub Actions pipeline builds, tests and publishes
-both artifacts. See the [decision log](docs/decisiones.md) for the confirmed scope.
+the portable build are implemented. Images decode through WIC, with an FFmpeg fallback for
+RAW, HEIC, AVIF, JPEG XL, TGA and EXR files. The window publishes a UI Automation tree so
+screen readers and automation tools can operate every control. The GitHub Actions pipeline
+builds, tests and publishes both artifacts. See the [decision log](docs/decisiones.md) for
+the confirmed scope.
 
 ## Requirements
 
@@ -98,6 +101,7 @@ viewer for an extension, open **Settings → Apps → Default apps** (the More m
 
 - [Decision log](docs/decisiones.md) — confirmed scope, engine and experience decisions.
 - [Product brief](PRODUCT.md) — platform, users and brand commitments.
+- [Changelog](CHANGELOG.md) — what changed in each release.
 
 ## Third-party software
 
@@ -108,4 +112,5 @@ DirectWrite, Windows Imaging Component and the Manrope typeface. See
 
 ## License
 
-TBD.
+License selection is pending; see [LICENSE](LICENSE). Until a license is added, the source is
+provided for evaluation and development with iyesska's permission only.

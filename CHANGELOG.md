@@ -1,0 +1,66 @@
+# Changelog
+
+Notable changes to UnforgettableView. Versions follow semantic versioning.
+
+## 0.1.0 — 2026-12-12
+
+First public build. Viewer only: it never edits the files it opens.
+
+### Viewing
+
+- Native Win32 window with Direct2D/DirectWrite rendering, light, dark and
+  high-contrast themes, and English/Spanish UI with system-language detection.
+- Images: zoom, pan, rotate, fit, actual size, fullscreen, slideshow,
+  transparency checkerboard and an EXIF/metadata panel. WIC decodes the common
+  formats natively; an FFmpeg fallback opens RAW, HEIC, AVIF, JPEG XL, TGA and
+  EXR files, including alpha.
+- Video, GIF and audio: one libmpv engine for every time-based file, embedded in
+  the window, with a docked transport bar.
+- Frame stepping in both directions, exact seeks, 0.1×–8× speed including
+  reverse playback, A-B loop, chapters, audio/subtitle track selection and
+  external subtitles.
+- Timeline scrubbing with hover thumbnails, click-and-drag audio waveform
+  seeking, loop and volume/mute controls.
+- Folder thumbnails with virtualized rendering, timeline preview popups, media
+  probing, and thumbnails and waveforms generated off the UI thread.
+
+### Navigating and file actions
+
+- Tabs, next/previous within the folder, thumbnail grid, drag & drop and command
+  line arguments.
+- File command menu: rename, delete to the Recycle Bin, show in folder, copy path
+  and open with another app.
+- Windows shell integration: Open with, Explorer context menu, optional default
+  viewer registration and clean unregistration. Registration never overwrites
+  another viewer's per-user default without asking.
+
+### Accessibility and automation
+
+- Server-side UI Automation provider with stable keys: Invoke, Toggle,
+  RangeValue and SelectionItem patterns for every control.
+- The thumbnail grid exposes the Scroll pattern with scroll percent, viewport
+  size, page increments and direct positioning.
+- Keyboard focus tracking and live-region announcements for status changes.
+
+### Packaging
+
+- Per-user Inno Setup installer and portable ZIP, with the runtime DLLs fetched
+  at build time because they exceed GitHub's per-file limit.
+- GitHub Actions workflows for CI (build, tests, screenshot smoke test, portable
+  artifact) and tagged releases (both artifacts attached to a GitHub release).
+
+### Fixed
+
+- Reverse playback no longer stalls. The player reloads with the direction and
+  `start` position configured before `loadfile`, forces software decoding for
+  reverse loads and uses exact seeks, so backward playback and frame stepping
+  stay frame-accurate.
+- Registering the viewer is resilient when another application owns a per-user
+  file association.
+
+### Notes
+
+- Windows 10 1809 or newer, x64.
+- HDR playback follows mpv's `gpu-next` defaults; the window does not switch the
+  display into HDR mode.
+- The source license is still pending; see [LICENSE](LICENSE).
