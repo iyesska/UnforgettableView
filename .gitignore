@@ -1,0 +1,49 @@
+# Build output
+build/
+dist/
+out/
+bin/
+obj/
+*.exe
+*.dll
+*.pdb
+*.ilk
+*.obj
+*.o
+*.lib
+*.exp
+*.map
+
+# CMake
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+CMakeUserPresets.json
+
+# IDEs
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.sln.docstates
+
+# Toolchains
+node_modules/
+.pnpm-store/
+target/
+
+# Logs and dumps
+*.log
+*.dmp
+crashpad/
+
+# OS
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Local secrets and environment
+.env
+.env.*
+!.env.example
