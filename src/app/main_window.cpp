@@ -654,6 +654,10 @@ bool MainWindow::OnKeyDown(WPARAM key) {
         }
     }
 
+    if (grid_visible_ && HandleGridKey(static_cast<UINT>(key))) {
+        return true;
+    }
+
     switch (key) {
     case VK_LEFT:
         if (!IsTimeBased()) {
@@ -3806,6 +3810,9 @@ void MainWindow::ToggleGrid() {
                                    : -1;
     }
     Layout();
+    if (grid_visible_) {
+        ScrollGridToSelection();
+    }
     InvalidateAll();
 }
 
@@ -4905,7 +4912,17 @@ void MainWindow::FocusUia(std::wstring_view key) {
             }
         }
     } else if (key.starts_with(L"grid:")) {
-        GoToFile(std::wstring(key.substr(5)));
+        const std::wstring path(key.substr(5));
+        Tab* tab = ActiveTab();
+        if (tab != nullptr) {
+            for (std::size_t index = 0; index < tab->folder_files.size(); ++index) {
+                if (paths_equal(tab->folder_files[index], path)) {
+                    selected_grid_index_ = static_cast<int>(index);
+                    ScrollGridToSelection();
+                    break;
+                }
+            }
+        }
     }
     SetFocus(window_);
     InvalidateAll();
@@ -5024,6 +5041,82 @@ TransportState MainWindow::MakeTransportState() const {
         state.error = tab->error;
     }
     return state;
+}
+
+bool MainWindow::HandleGridKey(UINT key) {
+    const Tab* tab = ActiveTab();
+    if (tab == nullptr || tab->folder_files.empty()) {
+        return false;
+    }
+    const int count = static_cast<int>(tab->folder_files.size());
+    const int columns = GridColumns();
+    int index = selected_grid_index_;
+    if (index < 0 || index >= count) {
+        index = std::clamp(static_cast<int>(tab->folder_index), 0, count - 1);
+    }
+    const D2D1_RECT_F area = MediaRect();
+    const float stride = ui::kGridTileHeight + ui::kGridGutter;
+    const int visible_rows = std::max(
+        1, static_cast<int>(std::floor((rect_height(area) - ui::kGridSidePadding * 2.0f +
+                                        ui::kGridGutter) /
+                                       stride)));
+    int next = index;
+    switch (key) {
+    case VK_LEFT:
+        next = index - 1;
+        break;
+    case VK_RIGHT:
+        next = index + 1;
+        break;
+    case VK_UP:
+        next = index - columns;
+        break;
+    case VK_DOWN:
+        next = index + columns;
+        break;
+    case VK_HOME:
+        next = 0;
+        break;
+    case VK_END:
+        next = count - 1;
+        break;
+    case VK_PRIOR:
+        next = index - columns * visible_rows;
+        break;
+    case VK_NEXT:
+        next = index + columns * visible_rows;
+        break;
+    case VK_RETURN:
+        GoToFile(tab->folder_files[static_cast<std::size_t>(index)]);
+        return true;
+    default:
+        return false;
+    }
+    next = std::clamp(next, 0, count - 1);
+    if (next != selected_grid_index_) {
+        selected_grid_index_ = next;
+        ScrollGridToSelection();
+    }
+    InvalidateAll();
+    return true;
+}
+
+void MainWindow::ScrollGridToSelection() {
+    const Tab* tab = ActiveTab();
+    if (tab == nullptr || selected_grid_index_ < 0 || tab->folder_files.empty()) {
+        return;
+    }
+    const D2D1_RECT_F area = MediaRect();
+    const D2D1_RECT_F tile = GridTileRect(selected_grid_index_);
+    const float top = area.top + ui::kGridSidePadding;
+    const float bottom = area.bottom - ui::kGridSidePadding;
+    int target = grid_scroll_;
+    if (tile.top < top) {
+        target -= static_cast<int>(std::ceil(top - tile.top));
+    } else if (tile.bottom > bottom) {
+        target += static_cast<int>(std::ceil(tile.bottom - bottom));
+    }
+    grid_scroll_ = std::clamp(target, 0, GridMaxScroll());
 }
 
 int MainWindow::GridColumns() const {

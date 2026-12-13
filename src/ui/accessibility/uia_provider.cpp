@@ -1017,7 +1017,9 @@ HRESULT ElementProvider::Select() {
     if (!Available()) {
         return UIA_E_ELEMENTNOTAVAILABLE;
     }
-    if (owner_->invoke) {
+    if (owner_->focus) {
+        owner_->focus(key_);
+    } else if (owner_->invoke) {
         owner_->invoke(key_);
     }
     return S_OK;

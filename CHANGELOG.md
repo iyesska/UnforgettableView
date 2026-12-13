@@ -2,6 +2,14 @@
 
 Notable changes to UnforgettableView. Versions follow semantic versioning.
 
+## 0.1.11 — 2026-12-13
+
+- The folder grid is fully keyboard operable: arrow keys move between thumbnails,
+  `Home`/`End` jump to the ends, `PageUp`/`PageDown` move a page and `Enter` opens
+  the selected file. The grid scrolls the active file into view when it opens.
+- UI Automation selection on a grid thumbnail now selects it instead of opening
+  the file; the Invoke pattern still opens it.
+
 ## 0.1.10 — 2026-12-13
 
 - Slideshow stops instead of continuing when the file it reaches is not an image,

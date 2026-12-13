@@ -8,7 +8,7 @@ backwards, frame by frame.
 
 ## Status
 
-**v0.1.10 — steady slideshow.** The native shell, image viewer, libmpv
+**v0.1.11 — keyboard grid.** The native shell, image viewer, libmpv
 playback engine, docked transport bar, chapters, external subtitles, media probing,
 folder thumbnails, audio waveform
 with click-and-drag seeking, timeline preview, file command menu, Windows shell integration
@@ -85,7 +85,9 @@ UnforgettableView.exe [options] [file or folder]
 Open a file or folder directly, or drop it on the window. Tabs, the folder grid,
 next/previous navigation, timeline scrubbing with thumbnail preview, frame stepping,
 reverse playback, A-B loop, chapter jumping and track selection are all keyboard
-accessible. The transport bar lists chapters with their timecodes when the file has
+accessible. In the folder grid the arrow keys move between thumbnails, `Home` and
+`End` jump to the ends, `PageUp`/`PageDown` move a page and `Enter` opens the
+selected file. The transport bar lists chapters with their timecodes when the file has
 them; `PageUp`/`PageDown` (or `[` and `]`) jump between chapters.
 
 Sidecar subtitles load from the subtitles menu (**Load subtitle…**) or by dropping
