@@ -45,6 +45,12 @@ const std::vector<std::wstring> kImageExtensions{
     L"rw2", L"pef", L"raf", L"erf", L"kdc", L"mrw", L"x3f",
 };
 
+// Sidecar subtitles libmpv can add to the open time-based file.
+const std::vector<std::wstring> kSubtitleExtensions{
+    L"srt", L"ass", L"ssa", L"vtt", L"sub", L"sup", L"idx", L"lrc",
+    L"smi", L"ttml", L"dfxp", L"sbv",
+};
+
 bool is_in(std::wstring_view extension, const std::vector<std::wstring>& list) {
     return std::find(list.begin(), list.end(), extension) != list.end();
 }
@@ -123,6 +129,13 @@ bool is_supported_media(std::wstring_view path) {
     return media_kind_for_path(path) != MediaKind::None;
 }
 
+bool is_subtitle_path(std::wstring_view path) {
+    std::wstring extension(extension_lower(path));
+    std::transform(extension.begin(), extension.end(), extension.begin(),
+                   [](wchar_t character) { return static_cast<wchar_t>(std::towlower(character)); });
+    return !extension.empty() && is_in(extension, kSubtitleExtensions);
+}
+
 bool is_image_kind(MediaKind kind) {
     return kind == MediaKind::Image || kind == MediaKind::Animation;
 }
@@ -139,6 +152,21 @@ std::wstring open_dialog_filter() {
     std::wstring filter = tr(L"All supported media");
     filter.push_back(L'\0');
     for (const std::wstring& extension : kExtensions) {
+        filter += L"*." + extension + L";";
+    }
+    filter.pop_back();
+    filter.push_back(L'\0');
+    filter += tr(L"All files");
+    filter += L'\0';
+    filter += L"*.*";
+    filter.push_back(L'\0');
+    return filter;
+}
+
+std::wstring subtitle_dialog_filter() {
+    std::wstring filter = tr(L"Subtitle files");
+    filter.push_back(L'\0');
+    for (const std::wstring& extension : kSubtitleExtensions) {
         filter += L"*." + extension + L";";
     }
     filter.pop_back();

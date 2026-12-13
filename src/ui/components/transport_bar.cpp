@@ -22,6 +22,7 @@ constexpr float kPopupHeaderHeight = 26.0f;
 constexpr float kPopupSpeedWidth = 188.0f;
 constexpr float kPopupTrackWidth = 224.0f;
 constexpr float kPopupGap = 8.0f;
+constexpr float kPopupActionGap = 6.0f;
 
 constexpr std::array<double, 9> kReverseSpeeds{
     -8.0, -4.0, -2.0, -1.5, -1.0, -0.75, -0.5, -0.25, -0.1,
@@ -382,6 +383,11 @@ void TransportBar::paint_popup(Renderer& renderer, const Theme& theme) {
 
     for (std::size_t index = 0; index < popup_rows_.size(); ++index) {
         const PopupRow& row = popup_rows_[index];
+        if (row.action) {
+            paint_popup_row(renderer, theme, row, core::tr(L"Load subtitle…"), L"",
+                            hovered_row_ == static_cast<int>(index));
+            continue;
+        }
         std::wstring text;
         if (popup_ == Popup::Speed) {
             text = speed_text(row.speed);
@@ -428,9 +434,23 @@ void TransportBar::paint_popup_row(Renderer& renderer, const Theme& theme, const
             target->FillRoundedRectangle(D2D1::RoundedRect(fill_rect, 6.0f, 6.0f), brush);
         }
     }
+    if (row.action) {
+        if (ID2D1SolidColorBrush* brush = renderer.brush(theme.border)) {
+            const float rule_y = row.rect.top - kPopupActionGap * 0.5f - 0.5f;
+            target->FillRectangle(
+                D2D1::RectF(row.rect.left + 2.0f, rule_y, row.rect.right - 2.0f, rule_y + 1.0f),
+                brush);
+        }
+        const float center_y = (row.rect.top + row.rect.bottom) * 0.5f;
+        draw_icon(renderer, Icon::Plus,
+                  D2D1::RectF(row.rect.left + 10.0f, center_y - 7.0f,
+                              row.rect.left + 24.0f, center_y + 7.0f),
+                  theme.text_secondary);
+    }
     const D2D1_COLOR_F color = row.selected ? theme.accent : theme.text;
+    const float label_left = row.rect.left + (row.action ? 34.0f : 10.0f);
     const float label_right = detail.empty() ? row.rect.right - 8.0f : row.rect.right - 60.0f;
-    renderer.draw_text(text, D2D1::RectF(row.rect.left + 10.0f, row.rect.top,
+    renderer.draw_text(text, D2D1::RectF(label_left, row.rect.top,
                                         label_right, row.rect.bottom),
                        12.0f, DWRITE_FONT_WEIGHT_MEDIUM, color);
     if (!detail.empty()) {
@@ -492,26 +512,20 @@ void TransportBar::layout_popup() {
             popup_rows_.push_back(std::move(row));
         }
     } else {
-        const std::size_t count =
-            static_cast<std::size_t>(1) +
-            (popup_ == Popup::Audio ? state_.audio_tracks.size()
-                                    : state_.subtitle_tracks.size());
+        const std::vector<TransportTrack>& tracks =
+            popup_ == Popup::Audio ? state_.audio_tracks : state_.subtitle_tracks;
+        const bool has_action = popup_ == Popup::Subtitles;
+        const std::size_t count = 1 + tracks.size() + (has_action ? 1 : 0);
         height = kPopupHeaderHeight + kPopupRowHeight * static_cast<float>(count) +
-                 kPopupPadding;
+                 kPopupPadding + (has_action ? kPopupActionGap : 0.0f);
         const float left = popup_rect_.left + kPopupPadding;
         const float top = popup_rect_.top + kPopupHeaderHeight;
         PopupRow off;
         off.track_id = -1;
-        if (popup_ == Popup::Audio) {
-            off.selected = !track_selected(state_.audio_tracks);
-        } else {
-            off.selected = !track_selected(state_.subtitle_tracks);
-        }
+        off.selected = !track_selected(tracks);
         off.rect = D2D1::RectF(left, top, left + width - kPopupPadding * 2.0f,
                                top + kPopupRowHeight);
         popup_rows_.push_back(off);
-        const std::vector<TransportTrack>& tracks =
-            popup_ == Popup::Audio ? state_.audio_tracks : state_.subtitle_tracks;
         for (std::size_t index = 0; index < tracks.size(); ++index) {
             PopupRow row;
             row.track_id = tracks[index].id;
@@ -520,6 +534,15 @@ void TransportBar::layout_popup() {
             row.rect = D2D1::RectF(left, y, left + width - kPopupPadding * 2.0f,
                                    y + kPopupRowHeight);
             popup_rows_.push_back(row);
+        }
+        if (has_action) {
+            PopupRow action;
+            action.action = true;
+            const float y = top + kPopupRowHeight * static_cast<float>(tracks.size() + 1) +
+                            kPopupActionGap;
+            action.rect = D2D1::RectF(left, y, left + width - kPopupPadding * 2.0f,
+                                      y + kPopupRowHeight);
+            popup_rows_.push_back(std::move(action));
         }
     }
 
@@ -1024,6 +1047,11 @@ std::vector<TransportPopupItem> TransportBar::popup_items() const {
         TransportPopupItem item;
         item.rect = row.rect;
         item.selected = row.selected;
+        if (row.action) {
+            item.label = core::tr(L"Load subtitle…");
+            items.push_back(std::move(item));
+            continue;
+        }
         switch (popup_) {
         case Popup::Speed:
             item.label = speed_text(row.speed);
@@ -1073,6 +1101,12 @@ bool TransportBar::ActivatePopupItem(std::size_t index) {
     const PopupRow row = popup_rows_[index];
     const Popup popup = popup_;
     ClosePopups();
+    if (row.action) {
+        if (callbacks_.load_subtitle) {
+            callbacks_.load_subtitle();
+        }
+        return true;
+    }
     switch (popup) {
     case Popup::Speed:
         if (callbacks_.set_speed) {

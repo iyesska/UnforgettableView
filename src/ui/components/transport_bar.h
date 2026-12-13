@@ -71,6 +71,7 @@ public:
         std::function<void(double volume)> set_volume;
         std::function<void(std::int64_t id)> set_audio_track;
         std::function<void(std::int64_t id)> set_subtitle_track;
+        std::function<void()> load_subtitle;
         std::function<void(double seconds)> seek_chapter;
         std::function<void()> toggle_fullscreen;
     };
@@ -149,6 +150,7 @@ private:
         std::wstring label;
         std::wstring detail;
         bool selected = false;
+        bool action = false;
     };
 
     void invoke(Control control);

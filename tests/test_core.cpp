@@ -35,6 +35,12 @@ int main() {
     CHECK(core::media_kind_for_path(L"notes.txt") == core::MediaKind::None);
     CHECK(core::is_image_kind(core::MediaKind::Animation));
     CHECK(core::is_time_based(core::MediaKind::Audio));
+    CHECK(core::is_subtitle_path(L"C:\\media\\film.en.SRT"));
+    CHECK(core::is_subtitle_path(L"C:\\media\\film.ass"));
+    CHECK(core::is_subtitle_path(L"C:\\media\\film.vtt"));
+    CHECK(!core::is_subtitle_path(L"C:\\media\\film.mkv"));
+    CHECK(!core::is_subtitle_path(L"C:\\media\\film"));
+    CHECK(!core::subtitle_dialog_filter().empty());
 
     CHECK(core::file_name(L"C:\\media\\holiday.png") == L"holiday.png");
     CHECK(core::parent_path(L"C:\\media\\holiday.png") == L"C:\\media");

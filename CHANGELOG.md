@@ -2,6 +2,14 @@
 
 Notable changes to UnforgettableView. Versions follow semantic versioning.
 
+## 0.1.1 — 2026-12-12
+
+- External subtitles: load a sidecar subtitle from the subtitles menu or by
+  dropping an SRT, ASS, VTT or other subtitle file on the window; `Ctrl+Shift+S`
+  opens the same dialog. The added track is selected immediately.
+- The executable carries its version resource, so Explorer and installers report
+  the real file and product version.
+
 ## 0.1.0 — 2026-12-12
 
 First public build. Viewer only: it never edits the files it opens.
@@ -17,8 +25,7 @@ First public build. Viewer only: it never edits the files it opens.
 - Video, GIF and audio: one libmpv engine for every time-based file, embedded in
   the window, with a docked transport bar.
 - Frame stepping in both directions, exact seeks, 0.1×–8× speed including
-  reverse playback, A-B loop, chapters, audio/subtitle track selection and
-  external subtitles.
+  reverse playback, A-B loop, chapters and audio/subtitle track selection.
 - Chapter marks on the timeline and a chapter list with titles and timecodes;
   `PageUp`/`PageDown` and `[`/`]` jump between chapters.
 - Timeline scrubbing with hover thumbnails, click-and-drag audio waveform

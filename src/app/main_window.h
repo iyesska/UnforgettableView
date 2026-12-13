@@ -121,6 +121,8 @@ private:
 
     void OpenPath(const std::wstring& path, bool new_tab);
     void OpenFileDialog(bool new_tab = false);
+    void OpenSubtitleDialog();
+    bool LoadSubtitleFile(const std::wstring& path);
     void ActivateTab(std::size_t index);
     void CloseTab(std::size_t index);
     void RemoveActiveTab();

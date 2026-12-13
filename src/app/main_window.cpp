@@ -413,6 +413,7 @@ bool MainWindow::Initialize(std::wstring& error) {
                 InvalidateAll();
             }
         },
+        .load_subtitle = [this] { OpenSubtitleDialog(); },
         .seek_chapter = [this](double seconds) { SeekPlayerTo(seconds, true); },
         .toggle_fullscreen = [this] { ToggleFullscreen(); },
     });
@@ -576,6 +577,12 @@ bool MainWindow::OnKeyDown(WPARAM key) {
         case 'C':
             if (shift && tab != nullptr) {
                 CopyActivePathToClipboard();
+                return true;
+            }
+            return false;
+        case 'S':
+            if (shift) {
+                OpenSubtitleDialog();
                 return true;
             }
             return false;
@@ -1014,6 +1021,8 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
                 ++folder_request_;
                 folder_scanner_.Request(full, folder_request_);
                 ShowStatus(core::tr(L"Reading folder…"));
+            } else if (core::is_subtitle_path(path)) {
+                LoadSubtitleFile(path);
             } else {
                 OpenPath(path, index > 0);
             }
@@ -2814,6 +2823,50 @@ void MainWindow::OpenFileDialog(bool new_tab) {
     OpenPath(path, new_tab);
 }
 
+void MainWindow::OpenSubtitleDialog() {
+    if (window_ == nullptr) {
+        return;
+    }
+    if (!PlayerUsable() || !player_.state().loaded) {
+        ShowStatus(core::tr(L"Open a video before loading subtitles."));
+        return;
+    }
+    const std::wstring filter = core::subtitle_dialog_filter();
+    const std::wstring dialog_title = core::tr(L"Load subtitle");
+    std::wstring path(32768, L'\0');
+    OPENFILENAMEW dialog{};
+    dialog.lStructSize = sizeof(dialog);
+    dialog.hwndOwner = window_;
+    dialog.lpstrFilter = filter.c_str();
+    dialog.lpstrFile = path.data();
+    dialog.nMaxFile = static_cast<DWORD>(path.size());
+    dialog.lpstrTitle = dialog_title.c_str();
+    dialog.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_EXPLORER | OFN_NOCHANGEDIR;
+    if (GetOpenFileNameW(&dialog) == FALSE) {
+        return;
+    }
+    path.resize(wcslen(path.c_str()));
+    LoadSubtitleFile(path);
+}
+
+bool MainWindow::LoadSubtitleFile(const std::wstring& path) {
+    if (!core::is_subtitle_path(path)) {
+        return false;
+    }
+    if (!PlayerUsable() || !player_.state().loaded) {
+        ShowStatus(core::tr(L"Open a video before loading subtitles."));
+        return false;
+    }
+    if (!player_.AddSubtitle(path)) {
+        ShowStatus(core::tr(L"The subtitle file could not be loaded."));
+        return false;
+    }
+    transport_.ClosePopups();
+    ShowStatus(core::tr(L"Subtitle loaded"));
+    InvalidateAll();
+    return true;
+}
+
 void MainWindow::ActivateTab(std::size_t index) {
     if (index >= tabs_.size() || index == active_tab_) {
         return;
@@ -4311,7 +4364,7 @@ std::vector<ui::UiaElement> MainWindow::BuildUiaElements() {
         add_button(L"transport.chapters", core::tr(L"Chapters"), transport_.chapters_rect(),
                    !state.chapters.empty());
         add_button(L"transport.subtitles", core::tr(L"Subtitles"),
-                   transport_.subtitles_rect(), !state.subtitle_tracks.empty());
+                   transport_.subtitles_rect(), state.loaded);
         add_button(L"transport.fullscreen",
                    core::tr(state.fullscreen ? L"Exit fullscreen" : L"Fullscreen"),
                    transport_.fullscreen_rect());

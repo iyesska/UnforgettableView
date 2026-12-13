@@ -614,16 +614,20 @@ void Player::DisableSubtitles() {
     set_property_string("sid", "no");
 }
 
-void Player::AddSubtitle(const std::wstring& path) {
+bool Player::AddSubtitle(const std::wstring& path) {
     if (handle_ == nullptr) {
-        return;
+        return false;
     }
     const std::string utf8 = core::wide_to_utf8(path);
     if (utf8.empty()) {
-        return;
+        return false;
     }
     const char* arguments[] = { "sub-add", utf8.c_str(), "select", nullptr };
-    api_->command(handle_, arguments);
+    if (api_->command(handle_, arguments) < 0) {
+        return false;
+    }
+    tracks_dirty_ = true;
+    return true;
 }
 
 bool Player::get_double(const char* name, double& value) const {

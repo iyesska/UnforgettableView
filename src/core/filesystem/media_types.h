@@ -20,6 +20,7 @@ enum class MediaKind {
 [[nodiscard]] MediaKind media_kind_for_path(std::wstring_view path);
 
 [[nodiscard]] bool is_supported_media(std::wstring_view path);
+[[nodiscard]] bool is_subtitle_path(std::wstring_view path);
 [[nodiscard]] bool is_image_kind(MediaKind kind);
 [[nodiscard]] bool is_time_based(MediaKind kind);
 
@@ -34,6 +35,7 @@ enum class MediaKind {
 /// Every extension accepted by the open dialog, without the leading dot.
 [[nodiscard]] const std::vector<std::wstring>& supported_extensions();
 [[nodiscard]] std::wstring open_dialog_filter();
+[[nodiscard]] std::wstring subtitle_dialog_filter();
 
 /// Natural, case-insensitive filename ordering used by the folder walker.
 [[nodiscard]] bool natural_less(std::wstring_view left, std::wstring_view right);

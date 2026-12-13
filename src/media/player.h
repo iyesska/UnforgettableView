@@ -92,7 +92,8 @@ public:
     void SetAudioTrack(std::int64_t id);
     void SetSubtitleTrack(std::int64_t id);
     void DisableSubtitles();
-    void AddSubtitle(const std::wstring& path);
+    /// Adds a sidecar subtitle to the open time-based file and selects it.
+    bool AddSubtitle(const std::wstring& path);
 
 private:
     struct Api;

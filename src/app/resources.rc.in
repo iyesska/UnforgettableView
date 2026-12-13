@@ -1,5 +1,9 @@
 #include "@CMAKE_CURRENT_SOURCE_DIR@/src/app/app_resources.h"
 
+// winver.h defines this as 1; the resource compiler does not predefine it, and
+// without the numeric name the version block is not found by Windows.
+#define VS_VERSION_INFO 1
+
 IDI_UNFORGETTABLEVIEW_ICON ICON "@CMAKE_CURRENT_SOURCE_DIR@/assets/icons/unforgettable.ico"
 
 IDR_FONT_REGULAR RCDATA "@CMAKE_CURRENT_SOURCE_DIR@/assets/fonts/Manrope-Regular.ttf"
