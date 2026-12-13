@@ -19,6 +19,8 @@ struct MenuItem {
     bool separator_before = false;
     bool enabled = true;
     bool checked = false;
+    /// A non-interactive group label inside the menu.
+    bool header = false;
 };
 
 /// A no-activate popup menu rendered with Direct2D above the media surface.
@@ -58,6 +60,8 @@ public:
     /// Activates a row as a mouse click would. Returns false when the menu is
     /// closed, the index is out of range or the row is disabled.
     bool ActivateItem(std::size_t index);
+    /// Highlights a row as the keyboard would, without activating it.
+    void SelectItem(std::size_t index);
 
 private:
     static LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam,

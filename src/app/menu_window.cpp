@@ -261,11 +261,21 @@ int MenuWindow::selected_index() const noexcept {
 }
 
 bool MenuWindow::ActivateItem(std::size_t index) {
-    if (!open_ || index >= items_.size() || !items_[index].enabled) {
+    if (!open_ || index >= items_.size() || !items_[index].enabled ||
+        items_[index].header) {
         return false;
     }
     Invoke(static_cast<int>(index));
     return true;
+}
+
+void MenuWindow::SelectItem(std::size_t index) {
+    if (!open_ || index >= items_.size() || !items_[index].enabled) {
+        return;
+    }
+    selected_ = static_cast<int>(index);
+    hovered_ = -1;
+    InvalidateRect(window_, nullptr, FALSE);
 }
 
 int MenuWindow::HitTest(float x, float y) const {

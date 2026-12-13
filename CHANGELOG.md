@@ -2,6 +2,14 @@
 
 Notable changes to UnforgettableView. Versions follow semantic versioning.
 
+## 0.1.10 — 2026-12-13
+
+- Slideshow stops instead of continuing when the file it reaches is not an image,
+  and starting it from the grid closes the grid so the images are actually visible.
+- Slideshow no longer advances while the window is minimized.
+- The interval submenu opens on the saved interval and returns focus to that row
+  when closed with `Esc` or `Left`. Its label is exposed as text, not a button.
+
 ## 0.1.9 — 2026-12-13
 
 - The More menu gains **Slideshow interval** with 3, 5, 10, 15 and 30 second

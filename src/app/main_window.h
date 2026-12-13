@@ -193,6 +193,7 @@ private:
     void ToggleGrid();
     void ToggleInfo();
     void ToggleSlideshow();
+    void StopSlideshow();
     void ToggleFullscreen();
     void EnterFullscreen();
     void ExitFullscreen();

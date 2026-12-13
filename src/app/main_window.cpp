@@ -30,6 +30,7 @@
 #include <cmath>
 #include <cstring>
 #include <cwctype>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <utility>
@@ -72,6 +73,11 @@ constexpr DWORD kSlideshowTickMs = 250;
 constexpr DWORD kPlayerTickMs = 16;
 constexpr DWORD kPlayerPaintMs = 33;
 constexpr DWORD kMediaClickDelayMs = 220;
+constexpr int kSlideshowPresets[] = { 3, 5, 10, 15, 30 };
+constexpr ViewCommand kSlideshowCommands[] = {
+    ViewCommand::Slideshow3s, ViewCommand::Slideshow5s, ViewCommand::Slideshow10s,
+    ViewCommand::Slideshow15s, ViewCommand::Slideshow30s,
+};
 constexpr float kMediaMargin = 16.0f;
 constexpr float kCheckerCell = 10.0f;
 constexpr float kGridScrollStep = 84.0f;
@@ -558,7 +564,15 @@ bool MainWindow::OnKeyDown(WPARAM key) {
         if (menu_showing_intervals_ && (key == VK_ESCAPE || key == VK_LEFT)) {
             menu_showing_intervals_ = false;
             menu_.SetTheme(theme_);
-            menu_.Open(BuildFileMenu(), menu_anchor_);
+            std::vector<MenuItem> items = BuildFileMenu();
+            menu_.Open(items, menu_anchor_);
+            for (std::size_t index = 0; index < items.size(); ++index) {
+                if (items[index].command ==
+                    static_cast<int>(ViewCommand::SlideshowInterval)) {
+                    menu_.SelectItem(index);
+                    break;
+                }
+            }
             InvalidateAll();
             return true;
         }
@@ -3030,6 +3044,10 @@ void MainWindow::LoadActiveTab() {
         return;
     }
 
+    if (!core::is_image_kind(tab->kind)) {
+        StopSlideshow();
+    }
+
     image_bitmap_.Reset();
     checker_brush_.Reset();
     image_data_ = {};
@@ -3807,13 +3825,27 @@ void MainWindow::ToggleSlideshow() {
     if (tab == nullptr || !core::is_image_kind(tab->kind)) {
         return;
     }
-    slideshow_active_ = !slideshow_active_;
     if (slideshow_active_) {
-        slideshow_last_tick_ = GetTickCount();
-        SetTimer(window_, kSlideshowTimer, kSlideshowTickMs, nullptr);
-    } else {
-        KillTimer(window_, kSlideshowTimer);
+        StopSlideshow();
+        return;
     }
+    slideshow_active_ = true;
+    slideshow_last_tick_ = GetTickCount();
+    SetTimer(window_, kSlideshowTimer, kSlideshowTickMs, nullptr);
+    if (grid_visible_) {
+        grid_visible_ = false;
+        selected_grid_index_ = -1;
+        Layout();
+    }
+    InvalidateAll();
+}
+
+void MainWindow::StopSlideshow() {
+    if (!slideshow_active_) {
+        return;
+    }
+    slideshow_active_ = false;
+    KillTimer(window_, kSlideshowTimer);
     InvalidateAll();
 }
 
@@ -3822,6 +3854,10 @@ void MainWindow::NextSlideshowFrame() {
         return;
     }
     const DWORD now = GetTickCount();
+    if (IsIconic(window_) != FALSE) {
+        slideshow_last_tick_ = now;
+        return;
+    }
     if (now - slideshow_last_tick_ >=
         static_cast<DWORD>(std::max(1, settings_.slideshow_seconds)) * 1000U) {
         slideshow_last_tick_ = now;
@@ -4020,16 +4056,13 @@ std::vector<MenuItem> MainWindow::BuildFileMenu() const {
 }
 
 std::vector<MenuItem> MainWindow::BuildIntervalMenu() const {
-    const std::pair<ViewCommand, int> presets[] = {
-        { ViewCommand::Slideshow3s, 3 },  { ViewCommand::Slideshow5s, 5 },
-        { ViewCommand::Slideshow10s, 10 }, { ViewCommand::Slideshow15s, 15 },
-        { ViewCommand::Slideshow30s, 30 },
-    };
     std::vector<MenuItem> items;
-    items.push_back({ 0, core::tr(L"Slideshow interval"), L"", false, false, false, false });
-    for (const auto& [command, seconds] : presets) {
-        items.push_back({ static_cast<int>(command), std::to_wstring(seconds) + L" s", L"",
-                          false, false, true, settings_.slideshow_seconds == seconds });
+    items.push_back({ 0, core::tr(L"Slideshow interval"), L"", false, false, false, false,
+                      true });
+    for (std::size_t index = 0; index < std::size(kSlideshowPresets); ++index) {
+        items.push_back({ static_cast<int>(kSlideshowCommands[index]),
+                          std::to_wstring(kSlideshowPresets[index]) + L" s", L"", false,
+                          false, true, settings_.slideshow_seconds == kSlideshowPresets[index] });
     }
     return items;
 }
@@ -4050,6 +4083,12 @@ void MainWindow::OpenIntervalMenu() {
     menu_showing_intervals_ = true;
     menu_.SetTheme(theme_);
     menu_.Open(BuildIntervalMenu(), menu_anchor_);
+    for (std::size_t index = 0; index < std::size(kSlideshowPresets); ++index) {
+        if (settings_.slideshow_seconds == kSlideshowPresets[index]) {
+            menu_.SelectItem(index + 1);
+            break;
+        }
+    }
 }
 
 void MainWindow::SetSlideshowInterval(int seconds) {
@@ -4596,12 +4635,12 @@ std::vector<ui::UiaElement> MainWindow::BuildUiaElements() {
             ui::UiaElement element;
             element.key = L"menu." + std::to_wstring(index);
             element.name = item.label;
-            element.role = ui::UiaRole::Button;
+            element.role = item.header ? ui::UiaRole::Text : ui::UiaRole::Button;
             element.bounds = { static_cast<LONG>(rect.left), static_cast<LONG>(rect.top),
                                static_cast<LONG>(rect.right),
                                static_cast<LONG>(rect.bottom) };
             element.enabled = item.enabled;
-            element.focusable = item.enabled;
+            element.focusable = item.enabled && !item.header;
             element.has_focus = static_cast<int>(index) == menu_.selected_index();
             element.help = item.checked ? core::tr(L"Selected") : std::wstring();
             elements.push_back(std::move(element));
