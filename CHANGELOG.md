@@ -2,6 +2,13 @@
 
 Notable changes to UnforgettableView. Versions follow semantic versioning.
 
+## 0.1.8 — 2026-12-13
+
+- The rename and confirmation dialogs now publish their title, message, name
+  field and both buttons through UI Automation. The name field supports the
+  Value pattern, so assistive tools can read and replace the file name, and the
+  Cancel and primary buttons can be invoked directly.
+
 ## 0.1.7 — 2026-12-13
 
 - Reopening a video, GIF or audio file from a saved position now says

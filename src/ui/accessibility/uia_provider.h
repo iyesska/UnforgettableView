@@ -20,6 +20,7 @@ enum class UiaRole {
     Pane,
     Text,
     Scroll,
+    Edit,
 };
 
 /// One node in the snapshot that the main window publishes to UI Automation.
@@ -46,6 +47,9 @@ struct UiaElement {
     double scroll_percent = 0.0;
     double view_size = 100.0;
     bool scrollable = false;
+    /// Value text for editable fields.
+    std::wstring text;
+    bool text_read_only = false;
 };
 
 /// Server-side UI Automation provider for the custom Direct2D interface. The
@@ -58,6 +62,7 @@ public:
     using SetValue = std::function<void(std::wstring_view, double)>;
     using SetToggle = std::function<void(std::wstring_view, bool)>;
     using Focus = std::function<void(std::wstring_view)>;
+    using SetText = std::function<void(std::wstring_view, std::wstring_view)>;
 
     UiaProvider();
     ~UiaProvider();
@@ -66,7 +71,8 @@ public:
     UiaProvider& operator=(const UiaProvider&) = delete;
 
     [[nodiscard]] bool Initialize(HWND window, Snapshot snapshot, Invoke invoke,
-                                  SetValue set_value, SetToggle set_toggle, Focus focus);
+                                  SetValue set_value, SetToggle set_toggle, Focus focus,
+                                  SetText set_text = {});
     void Detach();
     [[nodiscard]] LRESULT HandleGetObject(WPARAM wparam, LPARAM lparam);
 

@@ -1,12 +1,15 @@
 #pragma once
 
 #include "ui/rendering/renderer.h"
+#include "ui/accessibility/uia_provider.h"
 #include "ui/theme/theme.h"
 
 #include <windows.h>
 
 #include <functional>
 #include <string>
+#include <string_view>
+#include <vector>
 
 namespace uf::app {
 
@@ -57,6 +60,12 @@ private:
     [[nodiscard]] float Scale() const;
     [[nodiscard]] int ButtonHitTest(float x, float y) const;
     [[nodiscard]] float ButtonWidth(const std::wstring& label, float minimum) const;
+    [[nodiscard]] std::vector<ui::UiaElement> BuildUiaElements();
+    void InvokeUia(std::wstring_view key);
+    void FocusUia(std::wstring_view key);
+    void SetUiaText(std::wstring_view key, std::wstring_view value);
+    [[nodiscard]] RECT ScreenBounds(D2D1_RECT_F rect) const;
+    [[nodiscard]] std::wstring CurrentEditText() const;
 
     HWND window_ = nullptr;
     HWND owner_ = nullptr;
@@ -65,6 +74,7 @@ private:
     HFONT edit_font_ = nullptr;
     HBRUSH edit_brush_ = nullptr;
     ui::Renderer renderer_;
+    ui::UiaProvider uia_;
     ui::Theme theme_;
     Mode mode_ = Mode::None;
     bool open_ = false;

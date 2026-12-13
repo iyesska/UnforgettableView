@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(UnforgettableView
-    VERSION 0.1.7
+    VERSION 0.1.8
     DESCRIPTION "Native Windows media viewer for images, video, GIF and audio"
     HOMEPAGE_URL "https://github.com/iyesska/UnforgettableView"
     LANGUAGES CXX)

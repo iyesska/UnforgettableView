@@ -70,6 +70,17 @@ bool InputDialog::Initialize(HINSTANCE instance, HWND owner, std::wstring& error
     if (!renderer_.Initialize(window_, error)) {
         return false;
     }
+    if (!uia_.Initialize(
+            window_, [this] { return BuildUiaElements(); },
+            [this](std::wstring_view key) { InvokeUia(key); },
+            [](std::wstring_view, double) {},
+            [](std::wstring_view, bool) {},
+            [this](std::wstring_view key) { FocusUia(key); },
+            [this](std::wstring_view key, std::wstring_view value) {
+                SetUiaText(key, value);
+            })) {
+        OutputDebugStringW(L"UnforgettableView: dialog UI Automation provider unavailable.\n");
+    }
     ShowWindow(window_, SW_HIDE);
     return true;
 }
@@ -78,6 +89,7 @@ void InputDialog::Shutdown() {
     if (open_) {
         Close();
     }
+    uia_.Detach();
     if (edit_ != nullptr && IsWindow(edit_) != FALSE) {
         DestroyWindow(edit_);
     }
@@ -340,6 +352,99 @@ void InputDialog::MoveFocus(int delta) {
     FocusButton(focus_button_);
 }
 
+RECT InputDialog::ScreenBounds(D2D1_RECT_F rect) const {
+    POINT origin{ 0, 0 };
+    if (window_ != nullptr) {
+        ClientToScreen(window_, &origin);
+    }
+    const float scale = Scale();
+    return RECT{ origin.x + static_cast<LONG>(std::lround(rect.left * scale)),
+                 origin.y + static_cast<LONG>(std::lround(rect.top * scale)),
+                 origin.x + static_cast<LONG>(std::lround(rect.right * scale)),
+                 origin.y + static_cast<LONG>(std::lround(rect.bottom * scale)) };
+}
+
+std::wstring InputDialog::CurrentEditText() const {
+    if (edit_ == nullptr) {
+        return {};
+    }
+    const int length = GetWindowTextLengthW(edit_);
+    if (length <= 0) {
+        return {};
+    }
+    std::wstring text(static_cast<std::size_t>(length) + 1, L'\0');
+    GetWindowTextW(edit_, text.data(), static_cast<int>(text.size()));
+    text.resize(static_cast<std::size_t>(length));
+    return text;
+}
+
+std::vector<ui::UiaElement> InputDialog::BuildUiaElements() {
+    std::vector<ui::UiaElement> elements;
+    if (!open_) {
+        return elements;
+    }
+    auto add = [&](std::wstring key, std::wstring name, ui::UiaRole role,
+                   D2D1_RECT_F rect) {
+        ui::UiaElement element;
+        element.key = std::move(key);
+        element.name = std::move(name);
+        element.role = role;
+        element.bounds = ScreenBounds(rect);
+        elements.push_back(std::move(element));
+    };
+    add(L"dialog.title", title_, ui::UiaRole::Text,
+        D2D1::RectF(kPadding, 22.0f, width_dip_ - kPadding, 46.0f));
+    elements.back().focusable = false;
+    if (mode_ == Mode::Rename) {
+        add(L"dialog.edit", core::tr(L"Name"), ui::UiaRole::Edit, field_rect_);
+        elements.back().text = CurrentEditText();
+        elements.back().has_focus = focus_button_ == 0;
+    } else {
+        add(L"dialog.message", message_, ui::UiaRole::Text,
+            D2D1::RectF(kPadding, 56.0f, width_dip_ - kPadding, 112.0f));
+        elements.back().focusable = false;
+    }
+    if (!error_.empty()) {
+        add(L"dialog.error", error_, ui::UiaRole::Text,
+            D2D1::RectF(kPadding, 96.0f, width_dip_ - kPadding, 114.0f));
+        elements.back().focusable = false;
+    }
+    add(L"dialog.cancel", core::tr(L"Cancel"), ui::UiaRole::Button, cancel_rect_);
+    elements.back().has_focus = focus_button_ == 1;
+    add(L"dialog.primary", confirm_label_, ui::UiaRole::Button, primary_rect_);
+    elements.back().has_focus = focus_button_ == 2;
+    return elements;
+}
+
+void InputDialog::InvokeUia(std::wstring_view key) {
+    if (key == L"dialog.cancel") {
+        Cancel();
+    } else if (key == L"dialog.primary") {
+        Submit();
+    }
+}
+
+void InputDialog::FocusUia(std::wstring_view key) {
+    if (key == L"dialog.edit") {
+        FocusButton(0);
+    } else if (key == L"dialog.cancel") {
+        FocusButton(1);
+    } else if (key == L"dialog.primary") {
+        FocusButton(2);
+    }
+}
+
+void InputDialog::SetUiaText(std::wstring_view key, std::wstring_view value) {
+    if (key != L"dialog.edit" || mode_ != Mode::Rename || edit_ == nullptr) {
+        return;
+    }
+    const std::wstring text(value);
+    SetWindowTextW(edit_, text.c_str());
+    SendMessageW(edit_, EM_SETSEL, static_cast<WPARAM>(text.size()),
+                 static_cast<LPARAM>(text.size()));
+    InvalidateRect(window_, nullptr, FALSE);
+}
+
 void InputDialog::Submit() {
     if (!open_) {
         return;
@@ -520,6 +625,8 @@ LRESULT InputDialog::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
     }
     case WM_ERASEBKGND:
         return 1;
+    case WM_GETOBJECT:
+        return uia_.HandleGetObject(wparam, lparam);
     case WM_CTLCOLOREDIT: {
         HDC dc = reinterpret_cast<HDC>(wparam);
         SetTextColor(dc, to_gdi(theme_.text));

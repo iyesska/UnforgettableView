@@ -100,6 +100,8 @@ CONTROLTYPEID ControlTypeFor(UiaRole role) {
         return UIA_TextControlTypeId;
     case UiaRole::Scroll:
         return UIA_ListControlTypeId;
+    case UiaRole::Edit:
+        return UIA_EditControlTypeId;
     case UiaRole::Pane:
         break;
     }
@@ -155,7 +157,8 @@ class ElementProvider final : public IRawElementProviderSimple,
                               public IToggleProvider,
                               public IRangeValueProvider,
                               public ISelectionItemProvider,
-                              public IScrollProvider {
+                              public IScrollProvider,
+                              public IValueProvider {
 public:
     ElementProvider(std::shared_ptr<ProviderImpl> owner, std::wstring key);
 
@@ -184,7 +187,9 @@ public:
     HRESULT STDMETHODCALLTYPE get_ToggleState(ToggleState* state) override;
 
     HRESULT STDMETHODCALLTYPE SetValue(double value) override;
+    HRESULT STDMETHODCALLTYPE SetValue(PCWSTR value) override;
     HRESULT STDMETHODCALLTYPE get_Value(double* value) override;
+    HRESULT STDMETHODCALLTYPE get_Value(BSTR* value) override;
     HRESULT STDMETHODCALLTYPE get_Maximum(double* value) override;
     HRESULT STDMETHODCALLTYPE get_Minimum(double* value) override;
     HRESULT STDMETHODCALLTYPE get_LargeChange(double* value) override;
@@ -269,6 +274,7 @@ struct ProviderImpl : std::enable_shared_from_this<ProviderImpl> {
         set_value = nullptr;
         set_toggle = nullptr;
         focus = nullptr;
+        set_text = nullptr;
         ReleaseRoot();
     }
 
@@ -278,6 +284,7 @@ struct ProviderImpl : std::enable_shared_from_this<ProviderImpl> {
     UiaProvider::SetValue set_value;
     UiaProvider::SetToggle set_toggle;
     UiaProvider::Focus focus;
+    UiaProvider::SetText set_text;
     bool attached = false;
     RootProvider* root = nullptr;
     std::unordered_map<std::wstring, int> runtime_ids;
@@ -528,6 +535,8 @@ HRESULT ElementProvider::QueryInterface(REFIID riid, void** result) {
         *result = static_cast<ISelectionItemProvider*>(this);
     } else if (riid == IID_IScrollProvider) {
         *result = static_cast<IScrollProvider*>(this);
+    } else if (riid == IID_IValueProvider) {
+        *result = static_cast<IValueProvider*>(this);
     } else {
         return E_NOINTERFACE;
     }
@@ -596,6 +605,11 @@ HRESULT ElementProvider::GetPatternProvider(PATTERNID pattern, IUnknown** result
     case UiaRole::Scroll:
         if (pattern == UIA_ScrollPatternId) {
             *result = static_cast<IScrollProvider*>(this);
+        }
+        break;
+    case UiaRole::Edit:
+        if (pattern == UIA_ValuePatternId) {
+            *result = static_cast<IValueProvider*>(this);
         }
         break;
     case UiaRole::Pane:
@@ -679,6 +693,8 @@ HRESULT ElementProvider::GetPropertyValue(PROPERTYID property, VARIANT* result) 
     case UIA_ValueValuePropertyId:
         if (element->role == UiaRole::Slider) {
             *result = DoubleVariant(element->value);
+        } else if (element->role == UiaRole::Edit) {
+            *result = StringVariant(element->text);
         }
         break;
     case UIA_RangeValueValuePropertyId:
@@ -731,6 +747,14 @@ HRESULT ElementProvider::GetPropertyValue(PROPERTYID property, VARIANT* result) 
         break;
     case UIA_IsRangeValuePatternAvailablePropertyId:
         *result = BoolVariant(element->role == UiaRole::Slider);
+        break;
+    case UIA_IsValuePatternAvailablePropertyId:
+        *result = BoolVariant(element->role == UiaRole::Edit);
+        break;
+    case UIA_ValueIsReadOnlyPropertyId:
+        if (element->role == UiaRole::Edit) {
+            *result = BoolVariant(element->text_read_only);
+        }
         break;
     case UIA_IsSelectionItemPatternAvailablePropertyId:
         *result = BoolVariant(element->role == UiaRole::TabItem ||
@@ -899,6 +923,34 @@ HRESULT ElementProvider::get_Value(double* value) {
     return S_OK;
 }
 
+HRESULT ElementProvider::SetValue(PCWSTR value) {
+    if (!Available()) {
+        return UIA_E_ELEMENTNOTAVAILABLE;
+    }
+    const std::optional<UiaElement> element = Find();
+    if (!element || !element->enabled || element->role != UiaRole::Edit ||
+        element->text_read_only) {
+        return UIA_E_ELEMENTNOTAVAILABLE;
+    }
+    if (owner_->set_text) {
+        owner_->set_text(key_, value != nullptr ? value : L"");
+    }
+    return S_OK;
+}
+
+HRESULT ElementProvider::get_Value(BSTR* value) {
+    if (value == nullptr) {
+        return E_INVALIDARG;
+    }
+    *value = nullptr;
+    const std::optional<UiaElement> element = Find();
+    if (!element) {
+        return UIA_E_ELEMENTNOTAVAILABLE;
+    }
+    *value = SysAllocString(element->text.c_str());
+    return *value != nullptr ? S_OK : E_OUTOFMEMORY;
+}
+
 HRESULT ElementProvider::get_Maximum(double* value) {
     if (value == nullptr) {
         return E_INVALIDARG;
@@ -955,7 +1007,9 @@ HRESULT ElementProvider::get_IsReadOnly(BOOL* read_only) {
     if (!element) {
         return UIA_E_ELEMENTNOTAVAILABLE;
     }
-    *read_only = element->enabled ? FALSE : TRUE;
+    *read_only = element->role == UiaRole::Edit
+                     ? (element->text_read_only ? TRUE : FALSE)
+                     : (element->enabled ? FALSE : TRUE);
     return S_OK;
 }
 
@@ -1132,7 +1186,7 @@ UiaProvider::~UiaProvider() {
 }
 
 bool UiaProvider::Initialize(HWND window, Snapshot snapshot, Invoke invoke, SetValue set_value,
-                             SetToggle set_toggle, Focus focus) {
+                             SetToggle set_toggle, Focus focus, SetText set_text) {
     if (window == nullptr) {
         return false;
     }
@@ -1144,6 +1198,7 @@ bool UiaProvider::Initialize(HWND window, Snapshot snapshot, Invoke invoke, SetV
     impl->set_value = std::move(set_value);
     impl->set_toggle = std::move(set_toggle);
     impl->focus = std::move(focus);
+    impl->set_text = std::move(set_text);
     impl->attached = true;
     impl->root = new RootProvider(impl, window);
     impl_ = std::move(impl);
