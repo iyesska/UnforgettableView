@@ -1,5 +1,6 @@
 #include "app/menu_window.h"
 
+#include "ui/rendering/icons.h"
 #include "ui/rendering/surfaces.h"
 #include "ui/ui_geometry.h"
 
@@ -235,6 +236,38 @@ void MenuWindow::Invoke(int index) {
     }
 }
 
+std::size_t MenuWindow::item_count() const noexcept {
+    return items_.size();
+}
+
+const MenuItem& MenuWindow::item(std::size_t index) const {
+    return items_[index];
+}
+
+D2D1_RECT_F MenuWindow::item_screen_rect(std::size_t index) const {
+    if (window_ == nullptr || index >= items_.size()) {
+        return {};
+    }
+    POINT origin{ 0, 0 };
+    ClientToScreen(window_, &origin);
+    const float scale = Scale();
+    const D2D1_RECT_F row = ItemRect(index);
+    return D2D1::RectF(origin.x + row.left * scale, origin.y + row.top * scale,
+                       origin.x + row.right * scale, origin.y + row.bottom * scale);
+}
+
+int MenuWindow::selected_index() const noexcept {
+    return selected_;
+}
+
+bool MenuWindow::ActivateItem(std::size_t index) {
+    if (!open_ || index >= items_.size() || !items_[index].enabled) {
+        return false;
+    }
+    Invoke(static_cast<int>(index));
+    return true;
+}
+
 int MenuWindow::HitTest(float x, float y) const {
     for (std::size_t index = 0; index < items_.size(); ++index) {
         if (ui::contains(ItemRect(index), x, y)) {
@@ -318,13 +351,21 @@ void MenuWindow::Paint() {
         D2D1_RECT_F label_rect = row;
         label_rect.left += kTextLeft;
         label_rect.right -= kShortcutRight;
-        if (!item.shortcut.empty()) {
+        if (item.checked) {
+            label_rect.right -= 22.0f;
+        } else if (!item.shortcut.empty()) {
             label_rect.right -= renderer_.measure_text(item.shortcut, 10.5f,
                                                        DWRITE_FONT_WEIGHT_MEDIUM) +
                                 kLabelGap;
         }
         renderer_.draw_text(item.label, label_rect, 12.5f, DWRITE_FONT_WEIGHT_MEDIUM, color);
-        if (!item.shortcut.empty()) {
+        const float center_y = (row.top + row.bottom) * 0.5f;
+        if (item.checked) {
+            const float right = width_dip_ - kShortcutRight;
+            ui::draw_icon(renderer_, ui::Icon::Check,
+                          D2D1::RectF(right - 12.0f, center_y - 6.0f, right, center_y + 6.0f),
+                          theme_.accent, 1.5f);
+        } else if (!item.shortcut.empty()) {
             D2D1_RECT_F shortcut_rect = row;
             shortcut_rect.right -= kShortcutRight;
             renderer_.draw_text(item.shortcut, shortcut_rect, 10.5f,

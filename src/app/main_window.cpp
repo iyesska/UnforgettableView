@@ -122,6 +122,30 @@ std::wstring join_path(const std::wstring& folder, const std::wstring& name) {
     return folder + L"\\" + name;
 }
 
+std::wstring theme_mode_name(core::ThemeMode mode) {
+    switch (mode) {
+    case core::ThemeMode::Dark:
+        return core::tr(L"Dark");
+    case core::ThemeMode::Light:
+        return core::tr(L"Light");
+    case core::ThemeMode::System:
+    default:
+        return core::tr(L"System");
+    }
+}
+
+std::wstring language_name(core::Language language) {
+    switch (language) {
+    case core::Language::English:
+        return core::tr(L"English");
+    case core::Language::Spanish:
+        return core::tr(L"Spanish");
+    case core::Language::System:
+    default:
+        return core::tr(L"System");
+    }
+}
+
 COLORREF gdi_color(D2D1_COLOR_F color) {
     const auto channel = [](float value) -> BYTE {
         return static_cast<BYTE>(
@@ -241,16 +265,16 @@ bool MainWindow::Create(HINSTANCE instance, StartupOptions options, int show_com
     settings_ = core::load_settings(settings_path_);
 
     if (options_.force_dark) {
-        settings_.theme = core::ThemeMode::Dark;
+        theme_override_ = core::ThemeMode::Dark;
     } else if (options_.force_light) {
-        settings_.theme = core::ThemeMode::Light;
+        theme_override_ = core::ThemeMode::Light;
     }
     if (options_.force_english) {
-        settings_.language = core::Language::English;
+        language_override_ = core::Language::English;
     } else if (options_.force_spanish) {
-        settings_.language = core::Language::Spanish;
+        language_override_ = core::Language::Spanish;
     }
-    core::set_language(settings_.language);
+    core::set_language(EffectiveLanguage());
     grid_visible_ = settings_.grid_visible;
     info_visible_ = settings_.info_visible || options_.show_info;
 
@@ -1014,11 +1038,11 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
         const bool high_contrast_changed =
             platform::system_uses_high_contrast() != theme_.high_contrast;
         if (high_contrast_changed ||
-            (settings_.theme == core::ThemeMode::System &&
+            (EffectiveTheme() == core::ThemeMode::System &&
              (lparam == 0 || wcscmp(reinterpret_cast<LPCWSTR>(lparam), L"ImmersiveColorSet") == 0))) {
             ApplyTheme();
         }
-        if (settings_.language == core::Language::System) {
+        if (EffectiveLanguage() == core::Language::System) {
             ApplyLanguage();
         }
         return 0;
@@ -2681,15 +2705,23 @@ void MainWindow::ApplyTheme() {
 }
 
 void MainWindow::ApplyLanguage() {
-    core::set_language(settings_.language);
+    core::set_language(EffectiveLanguage());
     UpdateWindowTitle();
     UpdateTabs();
     UpdateToolbarState();
     InvalidateAll();
 }
 
+core::ThemeMode MainWindow::EffectiveTheme() const {
+    return theme_override_.value_or(settings_.theme);
+}
+
+core::Language MainWindow::EffectiveLanguage() const {
+    return language_override_.value_or(settings_.language);
+}
+
 bool MainWindow::UseDarkTheme() const {
-    switch (settings_.theme) {
+    switch (EffectiveTheme()) {
     case core::ThemeMode::Dark:
         return true;
     case core::ThemeMode::Light:
@@ -3930,6 +3962,17 @@ void MainWindow::ShowInExplorer(const std::wstring& path) {
 std::vector<MenuItem> MainWindow::BuildFileMenu() const {
     const Tab* tab = ActiveTab();
     const bool has_file = tab != nullptr && !tab->path.empty();
+    const auto theme_item = [&](ViewCommand command, core::ThemeMode mode, bool separator) {
+        return MenuItem{ static_cast<int>(command),
+                         core::tr(L"Theme") + L" · " + theme_mode_name(mode), L"", false,
+                         separator, true, EffectiveTheme() == mode };
+    };
+    const auto language_item = [&](ViewCommand command, core::Language language,
+                                   bool separator) {
+        return MenuItem{ static_cast<int>(command),
+                         core::tr(L"Language") + L" · " + language_name(language), L"", false,
+                         separator, true, EffectiveLanguage() == language };
+    };
     return {
         { static_cast<int>(ViewCommand::Rename), core::tr(L"Rename"), L"F2", false, false,
           has_file },
@@ -3943,6 +3986,12 @@ std::vector<MenuItem> MainWindow::BuildFileMenu() const {
           false, true, has_file },
         { static_cast<int>(ViewCommand::SetDefaultViewer),
           core::tr(L"Set as default viewer"), L"", false, true, true },
+        theme_item(ViewCommand::ThemeDark, core::ThemeMode::Dark, true),
+        theme_item(ViewCommand::ThemeLight, core::ThemeMode::Light, false),
+        theme_item(ViewCommand::ThemeSystem, core::ThemeMode::System, false),
+        language_item(ViewCommand::LanguageEnglish, core::Language::English, true),
+        language_item(ViewCommand::LanguageSpanish, core::Language::Spanish, false),
+        language_item(ViewCommand::LanguageSystem, core::Language::System, false),
     };
 }
 
@@ -3994,7 +4043,47 @@ void MainWindow::HandleViewCommand(int command) {
         platform::open_default_apps_settings();
         break;
     }
+    case ViewCommand::ThemeDark:
+        SetThemeMode(core::ThemeMode::Dark);
+        break;
+    case ViewCommand::ThemeLight:
+        SetThemeMode(core::ThemeMode::Light);
+        break;
+    case ViewCommand::ThemeSystem:
+        SetThemeMode(core::ThemeMode::System);
+        break;
+    case ViewCommand::LanguageEnglish:
+        SetInterfaceLanguage(core::Language::English);
+        break;
+    case ViewCommand::LanguageSpanish:
+        SetInterfaceLanguage(core::Language::Spanish);
+        break;
+    case ViewCommand::LanguageSystem:
+        SetInterfaceLanguage(core::Language::System);
+        break;
     }
+}
+
+void MainWindow::SetThemeMode(core::ThemeMode mode) {
+    const bool changed = EffectiveTheme() != mode;
+    theme_override_.reset();
+    settings_.theme = mode;
+    if (changed) {
+        ApplyTheme();
+        ShowStatus(core::tr(L"Theme") + L" · " + theme_mode_name(mode));
+    }
+    SaveSession();
+}
+
+void MainWindow::SetInterfaceLanguage(core::Language language) {
+    const bool changed = EffectiveLanguage() != language;
+    language_override_.reset();
+    settings_.language = language;
+    if (changed) {
+        ApplyLanguage();
+        ShowStatus(core::tr(L"Language") + L" · " + language_name(language));
+    }
+    SaveSession();
 }
 
 void MainWindow::BeginRenameActiveFile() {
@@ -4404,6 +4493,25 @@ std::vector<ui::UiaElement> MainWindow::BuildUiaElements() {
         }
     }
 
+    if (menu_.open()) {
+        for (std::size_t index = 0; index < menu_.item_count(); ++index) {
+            const MenuItem& item = menu_.item(index);
+            const D2D1_RECT_F rect = menu_.item_screen_rect(index);
+            ui::UiaElement element;
+            element.key = L"menu." + std::to_wstring(index);
+            element.name = item.label;
+            element.role = ui::UiaRole::Button;
+            element.bounds = { static_cast<LONG>(rect.left), static_cast<LONG>(rect.top),
+                               static_cast<LONG>(rect.right),
+                               static_cast<LONG>(rect.bottom) };
+            element.enabled = item.enabled;
+            element.focusable = item.enabled;
+            element.has_focus = static_cast<int>(index) == menu_.selected_index();
+            element.help = item.checked ? core::tr(L"Selected") : std::wstring();
+            elements.push_back(std::move(element));
+        }
+    }
+
     if (TransportVisible()) {
         const TransportState state = MakeTransportState();
         add_button(L"transport.play", core::tr(state.playing ? L"Pause" : L"Play"),
@@ -4502,6 +4610,18 @@ std::vector<ui::UiaElement> MainWindow::BuildUiaElements() {
 }
 
 void MainWindow::InvokeUia(std::wstring_view key) {
+    if (key.starts_with(L"menu.")) {
+        std::size_t index = 0;
+        for (const wchar_t character : key.substr(5)) {
+            if (character < L'0' || character > L'9' || index > 1000) {
+                return;
+            }
+            index = index * 10 + static_cast<std::size_t>(character - L'0');
+        }
+        menu_.ActivateItem(index);
+        InvalidateAll();
+        return;
+    }
     if (key == L"title.minimize") {
         ShowWindow(window_, SW_MINIMIZE);
         return;

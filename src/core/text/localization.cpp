@@ -198,6 +198,7 @@ const std::unordered_map<std::wstring_view, const wchar_t*> kSpanish{
     { L"Show grid", L"Mostrar cuadrícula" },
     { L"Remember playback position", L"Recordar la posición de reproducción" },
     { L"Resume where you left off", L"Continuar donde lo dejaste" },
+    { L"Selected", L"Seleccionado" },
     { L"Slideshow interval", L"Intervalo de la presentación" },
     { L"seconds", L"segundos" },
     { L"About", L"Acerca de" },

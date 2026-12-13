@@ -2,6 +2,15 @@
 
 Notable changes to UnforgettableView. Versions follow semantic versioning.
 
+## 0.1.4 — 2026-12-12
+
+- Theme (Dark, Light, System) and interface language (English, Spanish, System)
+  are now chosen from the More menu. Choices apply immediately, are saved at
+  once, and the active option carries a check mark.
+- The menu is keyboard navigable and its rows are exposed to screen readers.
+- `--dark`, `--light`, `--english` and `--spanish` now affect only that launch
+  instead of overwriting the saved preference.
+
 ## 0.1.3 — 2026-12-12
 
 - Playback positions are remembered per file. Reopening a video, GIF or audio

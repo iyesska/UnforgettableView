@@ -18,6 +18,7 @@ struct MenuItem {
     bool danger = false;
     bool separator_before = false;
     bool enabled = true;
+    bool checked = false;
 };
 
 /// A no-activate popup menu rendered with Direct2D above the media surface.
@@ -46,6 +47,17 @@ public:
     [[nodiscard]] bool open() const noexcept;
     /// Handles Up/Down/Home/End/Enter/Escape. Returns true when consumed.
     bool HandleKey(UINT key);
+
+    /// The rows of the open menu, for the owner's UI Automation snapshot.
+    [[nodiscard]] std::size_t item_count() const noexcept;
+    [[nodiscard]] const MenuItem& item(std::size_t index) const;
+    /// Bounds of a row in physical screen pixels.
+    [[nodiscard]] D2D1_RECT_F item_screen_rect(std::size_t index) const;
+    /// The row highlighted with the keyboard, or -1.
+    [[nodiscard]] int selected_index() const noexcept;
+    /// Activates a row as a mouse click would. Returns false when the menu is
+    /// closed, the index is out of range or the row is disabled.
+    bool ActivateItem(std::size_t index);
 
 private:
     static LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam,

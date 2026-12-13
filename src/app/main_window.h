@@ -26,6 +26,7 @@
 
 #include <cstdint>
 #include <deque>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -113,7 +114,11 @@ private:
 
     void ApplyTheme();
     void ApplyLanguage();
+    void SetThemeMode(core::ThemeMode mode);
+    void SetInterfaceLanguage(core::Language language);
     bool UseDarkTheme() const;
+    [[nodiscard]] core::ThemeMode EffectiveTheme() const;
+    [[nodiscard]] core::Language EffectiveLanguage() const;
     void UpdateWindowTitle();
     void UpdateToolbarState();
     void UpdateTabs();
@@ -251,6 +256,10 @@ private:
     core::Settings settings_;
     std::wstring settings_path_;
     StartupOptions options_;
+    /// Command-line theme and language choices apply to this launch only and
+    /// never overwrite the saved preference.
+    std::optional<core::ThemeMode> theme_override_;
+    std::optional<core::Language> language_override_;
 
     media::Player player_;
     HWND video_surface_ = nullptr;

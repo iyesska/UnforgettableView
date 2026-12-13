@@ -10,6 +10,12 @@ enum class ViewCommand : int {
     OpenWith,
     CopyPath,
     SetDefaultViewer,
+    ThemeDark,
+    ThemeLight,
+    ThemeSystem,
+    LanguageEnglish,
+    LanguageSpanish,
+    LanguageSystem,
 };
 
 } // namespace uf::app
