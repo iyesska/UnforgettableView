@@ -2,6 +2,14 @@
 
 Notable changes to UnforgettableView. Versions follow semantic versioning.
 
+## 0.1.7 — 2026-12-13
+
+- Reopening a video, GIF or audio file from a saved position now says
+  **Resumed at m:ss** in the status bar, so playback never starts mid-file
+  without explanation.
+- `Ctrl+,` opens the More menu in fullscreen too, anchored below the top-right
+  corner when the toolbar is hidden.
+
 ## 0.1.6 — 2026-12-13
 
 - Destructive confirmations open with **Cancel** focused, and `Enter` activates

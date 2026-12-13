@@ -754,7 +754,8 @@ bool MainWindow::OnKeyDown(WPARAM key) {
         if (fullscreen_) {
             ExitFullscreen();
             return true;
-        }        if (grid_visible_) {
+        }
+        if (grid_visible_) {
             ToggleGrid();
             return true;
         }
@@ -2773,7 +2774,8 @@ void MainWindow::OpenPath(const std::wstring& input_path, bool new_tab) {
     const std::wstring path = canonical_path(input_path);
     if (path.empty()) {
         return;
-    }    const DWORD attributes = GetFileAttributesW(path.c_str());
+    }
+    const DWORD attributes = GetFileAttributesW(path.c_str());
     if (attributes == INVALID_FILE_ATTRIBUTES) {
         ShowStatus(core::tr(L"The file could not be found"));
         return;
@@ -2807,6 +2809,7 @@ void MainWindow::OpenPath(const std::wstring& input_path, bool new_tab) {
     tab.speed = settings_.speed;
     tab.loop = settings_.loop;
     tab.position = SavedPlaybackPosition(path);
+    resume_hint_seconds_ = PlayerUsable() ? tab.position : 0.0;
 
     if (new_tab || tabs_.empty()) {
         tabs_.push_back(std::move(tab));
@@ -3084,6 +3087,10 @@ void MainWindow::LoadActiveTab() {
     UpdateTabs();
     UpdateWindowTitle();
     UpdateToolbarState();
+    if (resume_hint_seconds_ > 0.0) {
+        ShowStatus(core::tr(L"Resumed at {}", { core::format_duration(resume_hint_seconds_) }));
+        resume_hint_seconds_ = 0.0;
+    }
     InvalidateAll();
 }
 
@@ -4003,11 +4010,12 @@ std::vector<MenuItem> MainWindow::BuildFileMenu() const {
 
 void MainWindow::OpenMoreMenu() {
     const D2D1_RECT_F anchor = toolbar_.action_rect(ToolbarAction::More);
+    D2D1_POINT_2F top_left = D2D1::Point2F(anchor.left, anchor.bottom + 6.0f);
     if (rect_width(anchor) <= 0.0f) {
-        return;
+        top_left = D2D1::Point2F(std::max(8.0f, renderer_.width() - 280.0f), 56.0f);
     }
     menu_.SetTheme(theme_);
-    menu_.Open(BuildFileMenu(), D2D1::Point2F(anchor.left, anchor.bottom + 6.0f));
+    menu_.Open(BuildFileMenu(), top_left);
 }
 
 void MainWindow::OpenMediaContextMenu(D2D1_POINT_2F point) {
@@ -4280,6 +4288,9 @@ void MainWindow::RestoreSession() {
     }
     active_tab_ = std::min<std::size_t>(
         static_cast<std::size_t>(std::max(0, settings_.active_tab)), tabs_.size() - 1);
+    const Tab& active = tabs_[active_tab_];
+    resume_hint_seconds_ =
+        PlayerUsable() && core::is_time_based(active.kind) ? active.position : 0.0;
     LoadActiveTab();
 }
 

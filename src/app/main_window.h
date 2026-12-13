@@ -281,6 +281,7 @@ private:
     bool player_ready_ = false;
     bool player_scrubbing_ = false;
     bool player_resume_after_scrub_ = false;
+    double resume_hint_seconds_ = 0.0;
     bool waveform_scrubbing_ = false;
     std::wstring uia_focus_key_;
     bool video_forwarded_ = false;
