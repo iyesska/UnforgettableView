@@ -2,6 +2,14 @@
 
 Notable changes to UnforgettableView. Versions follow semantic versioning.
 
+## 0.1.6 — 2026-12-13
+
+- Destructive confirmations open with **Cancel** focused, and `Enter` activates
+  the focused button instead of always confirming. `Tab` reaches the dangerous
+  action; `Esc` still cancels.
+- The rename and confirmation dialogs expose their title as the window name so
+  assistive tools can announce them.
+
 ## 0.1.5 — 2026-12-13
 
 - `Ctrl+,` opens the More menu, so theme, language and playback memory are

@@ -134,6 +134,7 @@ void InputDialog::ShowRename(std::wstring current_name, RenameHandler on_rename)
     mode_ = Mode::Rename;
     danger_ = false;
     title_ = core::tr(L"Rename");
+    SetWindowTextW(window_, title_.c_str());
     confirm_label_ = core::tr(L"Save");
     rename_ = std::move(on_rename);
     height_dip_ = 196.0f;
@@ -173,6 +174,7 @@ void InputDialog::ShowConfirm(std::wstring title, std::wstring message,
     mode_ = Mode::Confirm;
     danger_ = danger;
     title_ = std::move(title);
+    SetWindowTextW(window_, title_.c_str());
     message_ = std::move(message);
     confirm_label_ = std::move(confirm_label);
     confirm_ = std::move(on_confirm);
@@ -182,7 +184,7 @@ void InputDialog::ShowConfirm(std::wstring title, std::wstring message,
         ShowWindow(edit_, SW_HIDE);
     }
     open_ = true;
-    focus_button_ = 2;
+    focus_button_ = danger_ ? 1 : 2;
     PositionWindow();
     SetForegroundWindow(window_);
     SetFocus(window_);
@@ -580,7 +582,11 @@ LRESULT InputDialog::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
             Cancel();
             return 0;
         case VK_RETURN:
-            Submit();
+            if (focus_button_ == 1) {
+                Cancel();
+            } else {
+                Submit();
+            }
             return 0;
         case VK_TAB:
             MoveFocus((GetKeyState(VK_SHIFT) & 0x8000) != 0 ? -1 : 1);
