@@ -6,6 +6,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -102,6 +103,8 @@ int main() {
     saved.last_folder = L"C:\\media";
     saved.tabs = { L"C:\\media\\a.png", L"C:\\media\\b.mp4" };
     saved.active_tab = 1;
+    saved.positions = { { L"C:\\media\\a.png", 42.5 },
+                        { L"C:\\media\\b.mp4", 3671.25 } };
     core::save_settings(settings_path, saved);
 
     const core::Settings loaded = core::load_settings(settings_path);
@@ -120,6 +123,11 @@ int main() {
     CHECK(loaded.last_folder == L"C:\\media");
     CHECK(loaded.tabs.size() == 2);
     CHECK(loaded.active_tab == 1);
+    CHECK(loaded.positions.size() == 2);
+    CHECK(loaded.positions[0].path == L"C:\\media\\a.png");
+    CHECK(std::abs(loaded.positions[0].seconds - 42.5) < 0.01);
+    CHECK(loaded.positions[1].path == L"C:\\media\\b.mp4");
+    CHECK(std::abs(loaded.positions[1].seconds - 3671.25) < 0.01);
 
     DeleteFileW(settings_path.c_str());
 

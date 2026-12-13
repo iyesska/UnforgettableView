@@ -2771,6 +2771,7 @@ void MainWindow::OpenPath(const std::wstring& input_path, bool new_tab) {
     tab.kind = core::media_kind_for_path(path);
     tab.speed = settings_.speed;
     tab.loop = settings_.loop;
+    tab.position = SavedPlaybackPosition(path);
 
     if (new_tab || tabs_.empty()) {
         tabs_.push_back(std::move(tab));
@@ -3185,6 +3186,63 @@ void MainWindow::RememberPlayback() {
     tab->loop = state.loop;
     tab->ab_a = state.ab_a;
     tab->ab_b = state.ab_b;
+    if (settings_.remember_position) {
+        if (state.duration > 0.0 && state.position >= state.duration - 5.0) {
+            ForgetPlaybackPosition(tab->path);
+        } else if (state.position >= 3.0) {
+            StorePlaybackPosition(tab->path, state.position);
+        }
+    }
+}
+
+double MainWindow::SavedPlaybackPosition(const std::wstring& path) const {
+    if (!settings_.remember_position) {
+        return 0.0;
+    }
+    for (const core::PlaybackPosition& position : settings_.positions) {
+        if (paths_equal(position.path, path)) {
+            return position.seconds;
+        }
+    }
+    return 0.0;
+}
+
+void MainWindow::StorePlaybackPosition(const std::wstring& path, double seconds) {
+    if (!settings_.remember_position || path.empty() || path.find(L'=') != std::wstring::npos ||
+        !std::isfinite(seconds) || seconds <= 0.0) {
+        return;
+    }
+    for (auto it = settings_.positions.begin(); it != settings_.positions.end(); ++it) {
+        if (paths_equal(it->path, path)) {
+            it->seconds = seconds;
+            core::PlaybackPosition entry = std::move(*it);
+            settings_.positions.erase(it);
+            settings_.positions.push_back(std::move(entry));
+            return;
+        }
+    }
+    if (settings_.positions.size() >= 60) {
+        settings_.positions.erase(settings_.positions.begin());
+    }
+    settings_.positions.push_back({ path, seconds });
+}
+
+void MainWindow::ForgetPlaybackPosition(const std::wstring& path) {
+    settings_.positions.erase(
+        std::remove_if(settings_.positions.begin(), settings_.positions.end(),
+                       [&](const core::PlaybackPosition& position) {
+                           return paths_equal(position.path, path);
+                       }),
+        settings_.positions.end());
+}
+
+void MainWindow::MovePlaybackPosition(const std::wstring& from, const std::wstring& to) {
+    const double seconds = SavedPlaybackPosition(from);
+    if (seconds <= 0.0) {
+        return;
+    }
+    ForgetPlaybackPosition(from);
+    StorePlaybackPosition(to, seconds);
 }
 
 void MainWindow::TogglePlayback() {
@@ -3981,6 +4039,7 @@ std::wstring MainWindow::RenameActiveFileTo(const std::wstring& name) {
     }
     tab->path = new_path;
     tab->title = name;
+    MovePlaybackPosition(old_path, new_path);
     LoadActiveTab();
     StartFolderScan();
     UpdateTabs();
@@ -4007,7 +4066,8 @@ void MainWindow::DeleteActiveFile() {
     if (tab == nullptr) {
         return;
     }
-    std::wstring from = tab->path;
+    const std::wstring deleted_path = tab->path;
+    std::wstring from = deleted_path;
     from.push_back(L'\0');
     SHFILEOPSTRUCTW operation{};
     operation.hwnd = window_;
@@ -4021,6 +4081,7 @@ void MainWindow::DeleteActiveFile() {
         return;
     }
     CloseTab(active_tab_);
+    ForgetPlaybackPosition(deleted_path);
     ShowStatus(core::tr(L"Moved to Recycle Bin"));
     StartFolderScan();
     SaveSession();
@@ -4100,6 +4161,7 @@ void MainWindow::RestoreSession() {
         tab.kind = core::media_kind_for_path(path);
         tab.speed = settings_.speed;
         tab.loop = settings_.loop;
+        tab.position = SavedPlaybackPosition(path);
         tabs_.push_back(std::move(tab));
     }
     if (tabs_.empty()) {

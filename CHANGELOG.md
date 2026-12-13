@@ -2,6 +2,14 @@
 
 Notable changes to UnforgettableView. Versions follow semantic versioning.
 
+## 0.1.3 — 2026-12-12
+
+- Playback positions are remembered per file. Reopening a video, GIF or audio
+  file resumes where it stopped, including files restored with the session, as
+  long as the position is past the opening seconds and not at the end. Renaming
+  or deleting a file moves or clears its saved position. Set
+  `remember_position=0` under `[Playback]` in `settings.ini` to turn it off.
+
 ## 0.1.2 — 2026-12-12
 
 - Transport menus are keyboard operable: `S` opens the subtitle menu, `T` the

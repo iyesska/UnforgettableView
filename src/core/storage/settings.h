@@ -13,6 +13,11 @@ enum class ThemeMode {
     Light,
 };
 
+struct PlaybackPosition {
+    std::wstring path;
+    double seconds = 0.0;
+};
+
 struct Settings {
     Language language = Language::System;
     ThemeMode theme = ThemeMode::System;
@@ -37,6 +42,8 @@ struct Settings {
     std::vector<std::wstring> tabs;
     int active_tab = 0;
     std::wstring last_folder;
+    /// Resumable positions, oldest first. Kept in memory and written on exit.
+    std::vector<PlaybackPosition> positions;
 };
 
 [[nodiscard]] std::wstring default_settings_path();

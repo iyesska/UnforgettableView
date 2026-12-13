@@ -3,7 +3,7 @@
 ; Build the portable stage first:
 ;   powershell -ExecutionPolicy Bypass -File scripts\package.ps1 -SkipBuild
 ; Then compile this script with Inno Setup 6:
-;   ISCC.exe /DAppVersion=0.1.2 /DStageDir=..\dist\UnforgettableView-0.1.2-portable-x64 ^
+;   ISCC.exe /DAppVersion=0.1.3 /DStageDir=..\dist\UnforgettableView-0.1.3-portable-x64 ^
 ;            /DOutputDir=..\dist installer\UnforgettableView.iss
 
 #define AppName "UnforgettableView"
@@ -13,7 +13,7 @@
 #define AppId "{{7B1F0E2C-4A9D-4C3B-9F8E-2D5A6C1B7E40}"
 
 #ifndef AppVersion
-  #define AppVersion "0.1.2"
+  #define AppVersion "0.1.3"
 #endif
 #ifndef StageDir
   #define StageDir "..\dist\UnforgettableView-" + AppVersion + "-portable-x64"

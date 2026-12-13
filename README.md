@@ -8,7 +8,7 @@ backwards, frame by frame.
 
 ## Status
 
-**v0.1.2 — playback and Windows integration.** The native shell, image viewer, libmpv
+**v0.1.3 — playback and Windows integration.** The native shell, image viewer, libmpv
 playback engine, docked transport bar, chapters, external subtitles, media probing,
 folder thumbnails, audio waveform
 with click-and-drag seeking, timeline preview, file command menu, Windows shell integration
@@ -94,7 +94,8 @@ dialog. The new track is added to the open video and selected immediately.
 
 The subtitle menu opens with `S` and the audio menu with `T`; arrow keys move
 through an open menu, `Enter` activates the highlighted row and `Esc` closes it.
-`+`/`-` step the playback speed through the presets.
+`+`/`-` step the playback speed through the presets. Time-based files remember
+where you stopped and resume there the next time they are opened.
 
 The installer can register the viewer while it is being set up. To make it the default
 viewer for an extension, open **Settings → Apps → Default apps** (the More menu offers

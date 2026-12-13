@@ -160,6 +160,10 @@ private:
     void InitializePlayer();
     void PumpPlayer();
     void RememberPlayback();
+    [[nodiscard]] double SavedPlaybackPosition(const std::wstring& path) const;
+    void StorePlaybackPosition(const std::wstring& path, double seconds);
+    void ForgetPlaybackPosition(const std::wstring& path);
+    void MovePlaybackPosition(const std::wstring& from, const std::wstring& to);
     void TogglePlayback();
     void SeekBy(double seconds);
     void JumpChapter(int direction);

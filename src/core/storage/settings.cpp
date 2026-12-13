@@ -4,11 +4,14 @@
 #include <shlobj.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cwchar>
 #include <filesystem>
 
 namespace uf::core {
 namespace {
+
+constexpr std::size_t kMaxSavedPositions = 60;
 
 std::wstring read_string(const std::wstring& path, const wchar_t* section,
                          const wchar_t* key, const wchar_t* fallback = L"") {
@@ -75,6 +78,59 @@ ThemeMode theme_from_id(std::wstring_view id) {
     return ThemeMode::System;
 }
 
+void load_positions(const std::wstring& path, Settings& settings) {
+    std::vector<wchar_t> buffer(32767, L'\0');
+    const DWORD length = GetPrivateProfileSectionW(
+        L"Positions", buffer.data(), static_cast<DWORD>(buffer.size()), path.c_str());
+    if (length == 0) {
+        return;
+    }
+    const wchar_t* cursor = buffer.data();
+    const wchar_t* end = buffer.data() + length;
+    while (cursor < end && *cursor != L'\0') {
+        const std::wstring_view entry(cursor);
+        cursor += entry.size() + 1;
+        const std::size_t split = entry.find(L'=');
+        if (split == std::wstring_view::npos || split == 0) {
+            continue;
+        }
+        try {
+            const double seconds = std::stod(std::wstring(entry.substr(split + 1)));
+            if (!std::isfinite(seconds) || seconds <= 0.0) {
+                continue;
+            }
+            PlaybackPosition position;
+            position.path = std::wstring(entry.substr(0, split));
+            position.seconds = seconds;
+            settings.positions.push_back(std::move(position));
+        } catch (...) {
+            continue;
+        }
+    }
+    if (settings.positions.size() > kMaxSavedPositions) {
+        settings.positions.erase(
+            settings.positions.begin(),
+            settings.positions.begin() +
+                static_cast<std::ptrdiff_t>(settings.positions.size() - kMaxSavedPositions));
+    }
+}
+
+void save_positions(const std::wstring& path, const Settings& settings) {
+    WritePrivateProfileStringW(L"Positions", nullptr, nullptr, path.c_str());
+    const std::size_t start = settings.positions.size() > kMaxSavedPositions
+                                  ? settings.positions.size() - kMaxSavedPositions
+                                  : 0;
+    for (std::size_t index = start; index < settings.positions.size(); ++index) {
+        const PlaybackPosition& position = settings.positions[index];
+        if (position.path.empty() || position.path.find(L'=') != std::wstring::npos) {
+            continue;
+        }
+        wchar_t value[64] = {};
+        swprintf_s(value, L"%.3f", position.seconds);
+        WritePrivateProfileStringW(L"Positions", position.path.c_str(), value, path.c_str());
+    }
+}
+
 } // namespace
 
 std::wstring default_settings_path() {
@@ -124,6 +180,7 @@ Settings load_settings(const std::wstring& path) {
             settings.tabs.push_back(value);
         }
     }
+    load_positions(path, settings);
     return settings;
 }
 
@@ -150,6 +207,7 @@ void save_settings(const std::wstring& path, const Settings& settings) {
         const std::wstring key = L"tab_" + std::to_wstring(index);
         write_value(path, L"Session", key.c_str(), settings.tabs[index]);
     }
+    save_positions(path, settings);
 }
 
 } // namespace uf::core
