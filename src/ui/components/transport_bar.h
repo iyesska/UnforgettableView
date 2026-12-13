@@ -89,6 +89,11 @@ public:
     bool OnMouseUp(float x, float y);
     bool OnMouseLeave();
     void ClosePopups();
+    /// Routes a key while a popup is open. Returns false for keys the popup does
+    /// not handle, so the caller can close it and run the command.
+    bool HandleKey(unsigned key);
+    /// Next or previous speed preset within the current direction.
+    static double StepSpeed(double speed, int direction);
 
     [[nodiscard]] std::wstring tooltip_for(float x, float y) const;
     [[nodiscard]] bool scrubbing() const noexcept;

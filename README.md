@@ -8,7 +8,7 @@ backwards, frame by frame.
 
 ## Status
 
-**v0.1.1 — playback and Windows integration.** The native shell, image viewer, libmpv
+**v0.1.2 — playback and Windows integration.** The native shell, image viewer, libmpv
 playback engine, docked transport bar, chapters, external subtitles, media probing,
 folder thumbnails, audio waveform
 with click-and-drag seeking, timeline preview, file command menu, Windows shell integration
@@ -91,6 +91,10 @@ them; `PageUp`/`PageDown` (or `[` and `]`) jump between chapters.
 Sidecar subtitles load from the subtitles menu (**Load subtitle…**) or by dropping
 an SRT, ASS, VTT or other subtitle file on the window; `Ctrl+Shift+S` opens the same
 dialog. The new track is added to the open video and selected immediately.
+
+The subtitle menu opens with `S` and the audio menu with `T`; arrow keys move
+through an open menu, `Enter` activates the highlighted row and `Esc` closes it.
+`+`/`-` step the playback speed through the presets.
 
 The installer can register the viewer while it is being set up. To make it the default
 viewer for an extension, open **Settings → Apps → Default apps** (the More menu offers

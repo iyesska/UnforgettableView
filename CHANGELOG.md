@@ -2,6 +2,12 @@
 
 Notable changes to UnforgettableView. Versions follow semantic versioning.
 
+## 0.1.2 — 2026-12-12
+
+- Transport menus are keyboard operable: `S` opens the subtitle menu, `T` the
+  audio menu, arrows move the highlight, `Enter` activates the row and `Esc`
+  closes the menu. `+`/`-` step the playback speed through the presets.
+
 ## 0.1.1 — 2026-12-12
 
 - External subtitles: load a sidecar subtitle from the subtitles menu or by

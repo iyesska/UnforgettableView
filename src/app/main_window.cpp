@@ -540,6 +540,15 @@ bool MainWindow::OnKeyDown(WPARAM key) {
         return true;
     }
 
+    if (transport_.popup_open()) {
+        if (transport_.HandleKey(static_cast<unsigned>(key))) {
+            InvalidateAll();
+            return true;
+        }
+        transport_.ClosePopups();
+        InvalidateAll();
+    }
+
     if (ctrl) {
         switch (key) {
         case 'O':
@@ -748,6 +757,19 @@ bool MainWindow::OnKeyDown(WPARAM key) {
             ToggleSlideshow();
             return true;
         }
+        if (IsTimeBased() && PlayerUsable()) {
+            transport_.OpenSubtitlePopup();
+            InvalidateAll();
+            return true;
+        }
+        return false;
+    case 'T':
+        if (IsTimeBased() && PlayerUsable() &&
+            (player_.state().has_audio || !player_.state().audio_tracks.empty())) {
+            transport_.OpenAudioPopup();
+            InvalidateAll();
+            return true;
+        }
         return false;
     case '0':
         if (tab != nullptr && core::is_image_kind(tab->kind)) {
@@ -767,11 +789,19 @@ bool MainWindow::OnKeyDown(WPARAM key) {
             ZoomImage(1.12f, D2D1::Point2F(0.0f, 0.0f));
             return true;
         }
+        if (IsTimeBased() && PlayerUsable()) {
+            SetActiveSpeed(ui::TransportBar::StepSpeed(player_.state().speed, 1));
+            return true;
+        }
         return false;
     case VK_OEM_MINUS:
     case VK_SUBTRACT:
         if (tab != nullptr && core::is_image_kind(tab->kind)) {
             ZoomImage(1.0f / 1.12f, D2D1::Point2F(0.0f, 0.0f));
+            return true;
+        }
+        if (IsTimeBased() && PlayerUsable()) {
+            SetActiveSpeed(ui::TransportBar::StepSpeed(player_.state().speed, -1));
             return true;
         }
         return false;

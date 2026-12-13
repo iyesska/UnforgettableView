@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <iterator>
 #include <utility>
 
 namespace uf::ui {
@@ -813,12 +814,101 @@ void TransportBar::ClosePopups() {
     hovered_row_ = -1;
 }
 
+bool TransportBar::HandleKey(unsigned key) {
+    if (popup_ == Popup::None) {
+        return false;
+    }
+    if (key == VK_ESCAPE) {
+        ClosePopups();
+        return true;
+    }
+    if (popup_rows_.empty()) {
+        return false;
+    }
+    const int count = static_cast<int>(popup_rows_.size());
+    const int stride = popup_ == Popup::Speed ? 2 : 1;
+    int row = hovered_row_;
+    switch (key) {
+    case VK_DOWN:
+        row = row < 0 ? 0 : std::min(row + stride, count - 1);
+        break;
+    case VK_UP:
+        row = row < 0 ? count - 1 : std::max(row - stride, 0);
+        break;
+    case VK_RIGHT:
+        if (popup_ != Popup::Speed) {
+            return false;
+        }
+        row = row < 0 ? 0 : std::min(row + 1, count - 1);
+        break;
+    case VK_LEFT:
+        if (popup_ != Popup::Speed) {
+            return false;
+        }
+        row = row < 0 ? 0 : std::max(row - 1, 0);
+        break;
+    case VK_HOME:
+        row = 0;
+        break;
+    case VK_END:
+        row = count - 1;
+        break;
+    case VK_RETURN:
+    case VK_SPACE:
+        if (hovered_row_ >= 0 && hovered_row_ < count) {
+            ActivatePopupItem(static_cast<std::size_t>(hovered_row_));
+        }
+        return true;
+    default:
+        return false;
+    }
+    hovered_row_ = row;
+    return true;
+}
+
+double TransportBar::StepSpeed(double speed, int direction) {
+    const auto& steps = speed < 0.0 ? kReverseSpeeds : kForwardSpeeds;
+    const auto exact = std::find_if(steps.begin(), steps.end(), [speed](double step) {
+        return std::abs(step - speed) < 0.001;
+    });
+    if (exact != steps.end()) {
+        const auto index = static_cast<int>(std::distance(steps.begin(), exact));
+        const int next = std::clamp(index + direction, 0,
+                                    static_cast<int>(steps.size()) - 1);
+        return steps[static_cast<std::size_t>(next)];
+    }
+    // Pick the nearest preset in the same direction so an unusual speed lands on
+    // the grid on the first press.
+    if (direction > 0) {
+        for (double step : steps) {
+            if (step > speed) {
+                return step;
+            }
+        }
+        return steps.back();
+    }
+    for (auto it = steps.rbegin(); it != steps.rend(); ++it) {
+        if (*it < speed) {
+            return *it;
+        }
+    }
+    return steps.front();
+}
+
 void TransportBar::open_popup(Popup popup) {
     popup_ = popup;
     popup_rows_.clear();
     hovered_row_ = -1;
     if (popup_ != Popup::None) {
         layout_popup();
+        if (popup_ != Popup::Chapters) {
+            for (std::size_t index = 0; index < popup_rows_.size(); ++index) {
+                if (popup_rows_[index].selected) {
+                    hovered_row_ = static_cast<int>(index);
+                    break;
+                }
+            }
+        }
     }
 }
 
