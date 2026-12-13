@@ -19,6 +19,8 @@ First public build. Viewer only: it never edits the files it opens.
 - Frame stepping in both directions, exact seeks, 0.1×–8× speed including
   reverse playback, A-B loop, chapters, audio/subtitle track selection and
   external subtitles.
+- Chapter marks on the timeline and a chapter list with titles and timecodes;
+  `PageUp`/`PageDown` and `[`/`]` jump between chapters.
 - Timeline scrubbing with hover thumbnails, click-and-drag audio waveform
   seeking, loop and volume/mute controls.
 - Folder thumbnails with virtualized rendering, timeline preview popups, media
@@ -38,6 +40,8 @@ First public build. Viewer only: it never edits the files it opens.
 
 - Server-side UI Automation provider with stable keys: Invoke, Toggle,
   RangeValue and SelectionItem patterns for every control.
+- Transport popups publish each row as an actionable element, so audio,
+  subtitle, speed and chapter choices are reachable without a mouse.
 - The thumbnail grid exposes the Scroll pattern with scroll percent, viewport
   size, page increments and direct positioning.
 - Keyboard focus tracking and live-region announcements for status changes.
@@ -55,6 +59,8 @@ First public build. Viewer only: it never edits the files it opens.
   `start` position configured before `loadfile`, forces software decoding for
   reverse loads and uses exact seeks, so backward playback and frame stepping
   stay frame-accurate.
+- Transport popups now draw above the native video surface and receive clicks,
+  including the speed, audio, subtitle and chapter lists.
 - Registering the viewer is resilient when another application owns a per-user
   file association.
 

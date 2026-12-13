@@ -59,6 +59,7 @@ enum class Icon {
     Slideshow,
     Loop,
     Marker,
+    Chapters,
     Subtitles,
     AudioTrack,
     More,

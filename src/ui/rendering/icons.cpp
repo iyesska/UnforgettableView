@@ -572,6 +572,15 @@ void draw_icon(Renderer& renderer, Icon icon, D2D1_RECT_F bounds, D2D1_COLOR_F c
                          paint.p(12.0f, 16.0f), paint.p(7.0f, 20.0f), paint.p(7.0f, 4.0f) },
                        line_width);
         break;
+    case Icon::Chapters:
+        paint.rounded_rect(3.6f, 5.0f, 20.4f, 19.0f, 2.0f, line_width);
+        paint.fill_ellipse(7.0f, 9.0f, 0.9f, 0.9f);
+        paint.line(10.2f, 9.0f, 17.0f, 9.0f, line_width);
+        paint.fill_ellipse(7.0f, 12.6f, 0.9f, 0.9f);
+        paint.line(10.2f, 12.6f, 17.0f, 12.6f, line_width);
+        paint.fill_ellipse(7.0f, 16.2f, 0.9f, 0.9f);
+        paint.line(10.2f, 16.2f, 14.4f, 16.2f, line_width);
+        break;
     case Icon::Subtitles:
         paint.rounded_rect(3.2f, 5.0f, 20.8f, 19.0f, 2.2f, line_width);
         paint.line(7.0f, 13.0f, 12.4f, 13.0f, line_width);

@@ -57,6 +57,8 @@ const std::unordered_map<std::wstring_view, const wchar_t*> kSpanish{
     { L"Subtitles", L"Subtítulos" },
     { L"Audio track", L"Pista de audio" },
     { L"Chapters", L"Capítulos" },
+    { L"Chapter {}", L"Capítulo {}" },
+    { L"Start of the file", L"Inicio del archivo" },
     { L"Tracks", L"Pistas" },
     { L"Off", L"Desactivado" },
     { L"No subtitles", L"Sin subtítulos" },

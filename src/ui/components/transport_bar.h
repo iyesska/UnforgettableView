@@ -18,6 +18,21 @@ struct TransportTrack {
     bool selected = false;
 };
 
+struct TransportChapter {
+    double time = 0.0;
+    std::wstring label;
+    bool selected = false;
+};
+
+/// One row of the open transport popup, in window DIPs. The main window mirrors
+/// these rows into the UI Automation snapshot so every row has a real action.
+struct TransportPopupItem {
+    std::wstring label;
+    std::wstring detail;
+    D2D1_RECT_F rect{};
+    bool selected = false;
+};
+
 struct TransportState {
     bool loaded = false;
     bool playing = false;
@@ -37,6 +52,7 @@ struct TransportState {
     std::wstring error;
     std::vector<TransportTrack> audio_tracks;
     std::vector<TransportTrack> subtitle_tracks;
+    std::vector<TransportChapter> chapters;
 };
 
 /// Docked transport bar: a timeline row above a control row, drawn between the
@@ -55,6 +71,7 @@ public:
         std::function<void(double volume)> set_volume;
         std::function<void(std::int64_t id)> set_audio_track;
         std::function<void(std::int64_t id)> set_subtitle_track;
+        std::function<void(double seconds)> seek_chapter;
         std::function<void()> toggle_fullscreen;
     };
 
@@ -62,6 +79,9 @@ public:
     void Layout(D2D1_RECT_F bounds);
 
     void Paint(Renderer& renderer, const Theme& theme, const TransportState& state);
+    /// Paints only the open popup with its top-left at the renderer origin. Used
+    /// by the overlay window that keeps popups above the native video surface.
+    void PaintPopup(Renderer& renderer, const Theme& theme, const TransportState& state);
 
     bool OnMouseMove(float x, float y);
     bool OnMouseDown(float x, float y);
@@ -88,10 +108,14 @@ public:
     [[nodiscard]] D2D1_RECT_F marker_rect() const noexcept;
     [[nodiscard]] D2D1_RECT_F loop_rect() const noexcept;
     [[nodiscard]] D2D1_RECT_F audio_rect() const noexcept;
+    [[nodiscard]] D2D1_RECT_F chapters_rect() const noexcept;
     [[nodiscard]] D2D1_RECT_F subtitles_rect() const noexcept;
     [[nodiscard]] D2D1_RECT_F fullscreen_rect() const noexcept;
+    [[nodiscard]] std::vector<TransportPopupItem> popup_items() const;
+    bool ActivatePopupItem(std::size_t index);
     void OpenAudioPopup();
     void OpenSubtitlePopup();
+    void OpenChapterPopup();
 
 private:
     enum class Control {
@@ -104,6 +128,7 @@ private:
         Marker,
         Loop,
         Audio,
+        Chapters,
         Subtitles,
         Fullscreen,
     };
@@ -113,12 +138,16 @@ private:
         Speed,
         Audio,
         Subtitles,
+        Chapters,
     };
 
     struct PopupRow {
         D2D1_RECT_F rect{};
         double speed = 0.0;
         std::int64_t track_id = -1000;
+        double chapter_time = -1.0;
+        std::wstring label;
+        std::wstring detail;
         bool selected = false;
     };
 
@@ -127,7 +156,7 @@ private:
     void layout_popup();
     void paint_popup(Renderer& renderer, const Theme& theme);
     void paint_popup_row(Renderer& renderer, const Theme& theme, const PopupRow& row,
-                         const std::wstring& text, bool hovered);
+                         const std::wstring& text, const std::wstring& detail, bool hovered);
     bool hits_popup(float x, float y) const;
     [[nodiscard]] Control control_at(float x, float y) const;
     [[nodiscard]] D2D1_RECT_F timeline_hit_rect() const;
@@ -146,6 +175,7 @@ private:
     D2D1_RECT_F marker_rect_{};
     D2D1_RECT_F loop_rect_{};
     D2D1_RECT_F audio_rect_{};
+    D2D1_RECT_F chapters_rect_{};
     D2D1_RECT_F subtitles_rect_{};
     D2D1_RECT_F fullscreen_rect_{};
     D2D1_RECT_F popup_rect_{};

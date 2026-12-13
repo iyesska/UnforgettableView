@@ -90,6 +90,8 @@ void TransportBar::layout_controls() {
     right -= 34.0f;
     audio_rect_ = D2D1::RectF(right - 30.0f, center_y - 15.0f, right, center_y + 15.0f);
     right -= 34.0f;
+    chapters_rect_ = D2D1::RectF(right - 30.0f, center_y - 15.0f, right, center_y + 15.0f);
+    right -= 34.0f;
     loop_rect_ = D2D1::RectF(right - 30.0f, center_y - 15.0f, right, center_y + 15.0f);
     right -= 34.0f;
     marker_rect_ = D2D1::RectF(right - 30.0f, center_y - 15.0f, right, center_y + 15.0f);
@@ -172,6 +174,23 @@ void TransportBar::Paint(Renderer& renderer, const Theme& theme, const Transport
                 D2D1::RoundedRect(D2D1::RectF(rail.left, rail.top, progress_x, rail.bottom), 2.0f,
                                   2.0f),
                 brush);
+        }
+    }
+
+    if (duration > 0.0 && !state.chapters.empty()) {
+        if (ID2D1SolidColorBrush* brush = renderer.brush(theme.text_muted)) {
+            for (const TransportChapter& chapter : state.chapters) {
+                if (chapter.time <= 0.0 || chapter.time >= duration) {
+                    continue;
+                }
+                const float chapter_x =
+                    rail.left +
+                    rect_width(rail) * static_cast<float>(chapter.time / duration);
+                target->FillRectangle(
+                    D2D1::RectF(chapter_x - 0.5f, rail.top - 4.0f, chapter_x + 0.5f,
+                                rail.bottom + 4.0f),
+                    brush);
+            }
         }
     }
 
@@ -291,6 +310,8 @@ void TransportBar::Paint(Renderer& renderer, const Theme& theme, const Transport
 
     paint_control(marker_rect_, Icon::Marker, state.ab_a >= 0.0, loaded && duration > 0.0,
                   Control::Marker);
+    paint_control(chapters_rect_, Icon::Chapters, popup_ == Popup::Chapters,
+                  loaded && !state.chapters.empty(), Control::Chapters);
     paint_control(loop_rect_, Icon::Loop, state.loop, loaded, Control::Loop);
     paint_control(audio_rect_, Icon::AudioTrack,
                   has_audio && track_selected(state.audio_tracks), has_audio, Control::Audio);
@@ -303,6 +324,30 @@ void TransportBar::Paint(Renderer& renderer, const Theme& theme, const Transport
         layout_popup();
         paint_popup(renderer, theme);
     }
+}
+
+void TransportBar::PaintPopup(Renderer& renderer, const Theme& theme,
+                              const TransportState& state) {
+    state_ = state;
+    if (popup_ == Popup::None) {
+        return;
+    }
+    layout_popup();
+    if (popup_rows_.empty()) {
+        return;
+    }
+    const D2D1_RECT_F absolute = popup_rect_;
+    const std::vector<PopupRow> absolute_rows = popup_rows_;
+    const float offset_x = absolute.left;
+    const float offset_y = absolute.top;
+    popup_rect_ = D2D1::RectF(0.0f, 0.0f, rect_width(absolute), rect_height(absolute));
+    for (PopupRow& row : popup_rows_) {
+        row.rect = D2D1::RectF(row.rect.left - offset_x, row.rect.top - offset_y,
+                               row.rect.right - offset_x, row.rect.bottom - offset_y);
+    }
+    paint_popup(renderer, theme);
+    popup_rect_ = absolute;
+    popup_rows_ = absolute_rows;
 }
 
 void TransportBar::paint_popup(Renderer& renderer, const Theme& theme) {
@@ -323,6 +368,9 @@ void TransportBar::paint_popup(Renderer& renderer, const Theme& theme) {
     case Popup::Subtitles:
         header = core::tr(L"Subtitles");
         break;
+    case Popup::Chapters:
+        header = core::tr(L"Chapters");
+        break;
     case Popup::None:
         return;
     }
@@ -341,9 +389,13 @@ void TransportBar::paint_popup(Renderer& renderer, const Theme& theme) {
             text = row.track_id < 0 ? core::tr(L"Off") : L"";
         } else if (popup_ == Popup::Subtitles) {
             text = row.track_id < 0 ? core::tr(L"No subtitles") : L"";
+        } else if (popup_ == Popup::Chapters) {
+            paint_popup_row(renderer, theme, row, row.label, row.detail,
+                            hovered_row_ == static_cast<int>(index));
+            continue;
         }
         if (!text.empty()) {
-            paint_popup_row(renderer, theme, row, text,
+            paint_popup_row(renderer, theme, row, text, L"",
                             hovered_row_ == static_cast<int>(index));
             continue;
         }
@@ -351,7 +403,7 @@ void TransportBar::paint_popup(Renderer& renderer, const Theme& theme) {
             popup_ == Popup::Audio ? state_.audio_tracks : state_.subtitle_tracks;
         for (const TransportTrack& track : tracks) {
             if (track.id == row.track_id) {
-                paint_popup_row(renderer, theme, row, track.label,
+                paint_popup_row(renderer, theme, row, track.label, L"",
                                 hovered_row_ == static_cast<int>(index));
                 break;
             }
@@ -360,7 +412,8 @@ void TransportBar::paint_popup(Renderer& renderer, const Theme& theme) {
 }
 
 void TransportBar::paint_popup_row(Renderer& renderer, const Theme& theme, const PopupRow& row,
-                                   const std::wstring& text, bool hovered) {
+                                   const std::wstring& text, const std::wstring& detail,
+                                   bool hovered) {
     ID2D1HwndRenderTarget* target = renderer.target();
     if (target == nullptr) {
         return;
@@ -376,9 +429,16 @@ void TransportBar::paint_popup_row(Renderer& renderer, const Theme& theme, const
         }
     }
     const D2D1_COLOR_F color = row.selected ? theme.accent : theme.text;
+    const float label_right = detail.empty() ? row.rect.right - 8.0f : row.rect.right - 60.0f;
     renderer.draw_text(text, D2D1::RectF(row.rect.left + 10.0f, row.rect.top,
-                                        row.rect.right - 8.0f, row.rect.bottom),
+                                        label_right, row.rect.bottom),
                        12.0f, DWRITE_FONT_WEIGHT_MEDIUM, color);
+    if (!detail.empty()) {
+        renderer.draw_text(detail, D2D1::RectF(row.rect.right - 56.0f, row.rect.top,
+                                              row.rect.right - 10.0f, row.rect.bottom),
+                           10.5f, DWRITE_FONT_WEIGHT_MEDIUM, theme.text_muted,
+                           DWRITE_TEXT_ALIGNMENT_TRAILING);
+    }
 }
 
 void TransportBar::layout_popup() {
@@ -413,6 +473,24 @@ void TransportBar::layout_popup() {
             popup_rows_[index].rect =
                 D2D1::RectF(x, y, x + cell_width, y + kPopupRowHeight);
         }
+    } else if (popup_ == Popup::Chapters) {
+        const std::size_t count = state_.chapters.size();
+        height = kPopupHeaderHeight + kPopupRowHeight * static_cast<float>(count) +
+                 kPopupPadding;
+        const float left = popup_rect_.left + kPopupPadding;
+        const float top = popup_rect_.top + kPopupHeaderHeight;
+        for (std::size_t index = 0; index < count; ++index) {
+            const TransportChapter& chapter = state_.chapters[index];
+            PopupRow row;
+            row.chapter_time = chapter.time;
+            row.label = chapter.label;
+            row.detail = core::format_timecode(chapter.time);
+            row.selected = chapter.selected;
+            const float y = top + kPopupRowHeight * static_cast<float>(index);
+            row.rect = D2D1::RectF(left, y, left + width - kPopupPadding * 2.0f,
+                                   y + kPopupRowHeight);
+            popup_rows_.push_back(std::move(row));
+        }
     } else {
         const std::size_t count =
             static_cast<std::size_t>(1) +
@@ -445,9 +523,10 @@ void TransportBar::layout_popup() {
         }
     }
 
-    const D2D1_RECT_F anchor = popup_ == Popup::Speed      ? speed_rect_
-                               : popup_ == Popup::Audio    ? audio_rect_
-                                                           : subtitles_rect_;
+    const D2D1_RECT_F anchor = popup_ == Popup::Speed    ? speed_rect_
+                               : popup_ == Popup::Audio  ? audio_rect_
+                               : popup_ == Popup::Chapters ? chapters_rect_
+                                                          : subtitles_rect_;
     float left = anchor.left;
     left = std::clamp(left, bounds_.left + 8.0f, bounds_.right - width - 8.0f);
     float top = bounds_.top - height - kPopupGap;
@@ -559,19 +638,11 @@ bool TransportBar::OnMouseMove(float x, float y) {
 bool TransportBar::OnMouseDown(float x, float y) {
     if (popup_ != Popup::None) {
         if (hits_popup(x, y)) {
-            for (const PopupRow& row : popup_rows_) {
-                if (!contains(row.rect, x, y)) {
-                    continue;
+            for (std::size_t index = 0; index < popup_rows_.size(); ++index) {
+                if (contains(popup_rows_[index].rect, x, y)) {
+                    ActivatePopupItem(index);
+                    return true;
                 }
-                if (popup_ == Popup::Speed && callbacks_.set_speed) {
-                    callbacks_.set_speed(row.speed);
-                } else if (popup_ == Popup::Audio && callbacks_.set_audio_track) {
-                    callbacks_.set_audio_track(row.track_id);
-                } else if (popup_ == Popup::Subtitles && callbacks_.set_subtitle_track) {
-                    callbacks_.set_subtitle_track(row.track_id);
-                }
-                ClosePopups();
-                return true;
             }
             return true;
         }
@@ -607,11 +678,13 @@ bool TransportBar::OnMouseDown(float x, float y) {
         return false;
     }
     if (control == Control::Speed || control == Control::Audio ||
-        control == Control::Subtitles) {
+        control == Control::Subtitles || control == Control::Chapters) {
         if (control == Control::Speed) {
             open_popup(popup_ == Popup::Speed ? Popup::None : Popup::Speed);
         } else if (control == Control::Audio) {
             open_popup(popup_ == Popup::Audio ? Popup::None : Popup::Audio);
+        } else if (control == Control::Chapters) {
+            open_popup(popup_ == Popup::Chapters ? Popup::None : Popup::Chapters);
         } else {
             open_popup(popup_ == Popup::Subtitles ? Popup::None : Popup::Subtitles);
         }
@@ -704,6 +777,7 @@ void TransportBar::invoke(Control control) {
         break;
     case Control::Speed:
     case Control::Audio:
+    case Control::Chapters:
     case Control::Subtitles:
     case Control::None:
         break;
@@ -726,7 +800,7 @@ void TransportBar::open_popup(Popup popup) {
 }
 
 std::wstring TransportBar::tooltip_for(float x, float y) const {
-    if (popup_ != Popup::None && hits_popup(x, y)) {
+    if (popup_ != Popup::None) {
         return {};
     }
     if (contains(timeline_hit_rect(), x, y) && state_.loaded && state_.duration > 0.0) {
@@ -759,6 +833,8 @@ std::wstring TransportBar::tooltip_for(float x, float y) const {
         return core::tr(L"Loop");
     case Control::Audio:
         return core::tr(L"Audio track");
+    case Control::Chapters:
+        return core::tr(L"Chapters");
     case Control::Subtitles:
         return core::tr(L"Subtitles");
     case Control::Fullscreen:
@@ -795,6 +871,9 @@ TransportBar::Control TransportBar::control_at(float x, float y) const {
     }
     if (has_audio && contains(audio_rect_, x, y)) {
         return Control::Audio;
+    }
+    if (loaded && !state_.chapters.empty() && contains(chapters_rect_, x, y)) {
+        return Control::Chapters;
     }
     if (loaded && contains(subtitles_rect_, x, y)) {
         return Control::Subtitles;
@@ -909,6 +988,10 @@ D2D1_RECT_F TransportBar::audio_rect() const noexcept {
     return audio_rect_;
 }
 
+D2D1_RECT_F TransportBar::chapters_rect() const noexcept {
+    return chapters_rect_;
+}
+
 D2D1_RECT_F TransportBar::subtitles_rect() const noexcept {
     return subtitles_rect_;
 }
@@ -923,6 +1006,98 @@ void TransportBar::OpenAudioPopup() {
 
 void TransportBar::OpenSubtitlePopup() {
     open_popup(Popup::Subtitles);
+}
+
+void TransportBar::OpenChapterPopup() {
+    if (!state_.chapters.empty()) {
+        open_popup(Popup::Chapters);
+    }
+}
+
+std::vector<TransportPopupItem> TransportBar::popup_items() const {
+    std::vector<TransportPopupItem> items;
+    if (popup_ == Popup::None) {
+        return items;
+    }
+    items.reserve(popup_rows_.size());
+    for (const PopupRow& row : popup_rows_) {
+        TransportPopupItem item;
+        item.rect = row.rect;
+        item.selected = row.selected;
+        switch (popup_) {
+        case Popup::Speed:
+            item.label = speed_text(row.speed);
+            break;
+        case Popup::Audio:
+            if (row.track_id < 0) {
+                item.label = core::tr(L"Off");
+            } else {
+                for (const TransportTrack& track : state_.audio_tracks) {
+                    if (track.id == row.track_id) {
+                        item.label = track.label;
+                        break;
+                    }
+                }
+            }
+            break;
+        case Popup::Subtitles:
+            if (row.track_id < 0) {
+                item.label = core::tr(L"No subtitles");
+            } else {
+                for (const TransportTrack& track : state_.subtitle_tracks) {
+                    if (track.id == row.track_id) {
+                        item.label = track.label;
+                        break;
+                    }
+                }
+            }
+            break;
+        case Popup::Chapters:
+            item.label = row.label;
+            item.detail = row.detail;
+            break;
+        case Popup::None:
+            break;
+        }
+        if (!item.label.empty()) {
+            items.push_back(std::move(item));
+        }
+    }
+    return items;
+}
+
+bool TransportBar::ActivatePopupItem(std::size_t index) {
+    if (index >= popup_rows_.size()) {
+        return false;
+    }
+    const PopupRow row = popup_rows_[index];
+    const Popup popup = popup_;
+    ClosePopups();
+    switch (popup) {
+    case Popup::Speed:
+        if (callbacks_.set_speed) {
+            callbacks_.set_speed(row.speed);
+        }
+        break;
+    case Popup::Audio:
+        if (callbacks_.set_audio_track) {
+            callbacks_.set_audio_track(row.track_id);
+        }
+        break;
+    case Popup::Subtitles:
+        if (callbacks_.set_subtitle_track) {
+            callbacks_.set_subtitle_track(row.track_id);
+        }
+        break;
+    case Popup::Chapters:
+        if (callbacks_.seek_chapter) {
+            callbacks_.seek_chapter(row.chapter_time);
+        }
+        break;
+    case Popup::None:
+        return false;
+    }
+    return true;
 }
 
 } // namespace uf::ui

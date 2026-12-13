@@ -50,6 +50,7 @@ constexpr wchar_t kWindowClass[] = L"UnforgettableViewWindow";
 constexpr wchar_t kWindowTitle[] = L"UnforgettableView";
 constexpr wchar_t kVideoSurfaceClass[] = L"UnforgettableViewVideoSurface";
 constexpr wchar_t kPreviewClass[] = L"UnforgettableViewPreview";
+constexpr wchar_t kPopupClass[] = L"UnforgettableViewTransportPopup";
 
 constexpr UINT kImageLoadedMessage = WM_APP + 1;
 constexpr UINT kMetadataLoadedMessage = WM_APP + 2;
@@ -218,6 +219,7 @@ MainWindow::~MainWindow() {
     uia_.Detach();
     dialog_.Shutdown();
     menu_.Shutdown();
+    transport_popup_renderer_.Shutdown();
     player_.Shutdown();
     image_loader_.Stop();
     metadata_loader_.Stop();
@@ -411,6 +413,7 @@ bool MainWindow::Initialize(std::wstring& error) {
                 InvalidateAll();
             }
         },
+        .seek_chapter = [this](double seconds) { SeekPlayerTo(seconds, true); },
         .toggle_fullscreen = [this] { ToggleFullscreen(); },
     });
 
@@ -445,6 +448,30 @@ bool MainWindow::Initialize(std::wstring& error) {
             WS_POPUP, 0, 0, 10, 10, window_, nullptr, instance_, this);
         if (preview_window_ != nullptr) {
             ShowWindow(preview_window_, SW_HIDE);
+        }
+    }
+
+    WNDCLASSEXW popup_class{};
+    popup_class.cbSize = sizeof(popup_class);
+    popup_class.lpfnWndProc = &MainWindow::PopupProc;
+    popup_class.hInstance = instance_;
+    popup_class.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    popup_class.lpszClassName = kPopupClass;
+    if (RegisterClassExW(&popup_class) != 0 ||
+        GetLastError() == ERROR_CLASS_ALREADY_EXISTS) {
+        transport_popup_window_ = CreateWindowExW(
+            WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, kPopupClass, L"",
+            WS_POPUP, 0, 0, 10, 10, window_, nullptr, instance_, this);
+        if (transport_popup_window_ != nullptr) {
+            std::wstring popup_error;
+            if (!transport_popup_renderer_.Initialize(transport_popup_window_, popup_error)) {
+                OutputDebugStringW(
+                    L"UnforgettableView: the transport popup renderer is unavailable.\n");
+                DestroyWindow(transport_popup_window_);
+                transport_popup_window_ = nullptr;
+            } else {
+                ShowWindow(transport_popup_window_, SW_HIDE);
+            }
         }
     }
 
@@ -595,6 +622,20 @@ bool MainWindow::OnKeyDown(WPARAM key) {
         }
         if (tab != nullptr && !tab->folder_files.empty()) {
             GoToFile(tab->folder_files.back());
+            return true;
+        }
+        return false;
+    case VK_PRIOR:
+    case VK_OEM_4:
+        if (IsTimeBased()) {
+            JumpChapter(-1);
+            return true;
+        }
+        return false;
+    case VK_NEXT:
+    case VK_OEM_6:
+        if (IsTimeBased()) {
+            JumpChapter(1);
             return true;
         }
         return false;
@@ -1586,7 +1627,7 @@ void MainWindow::Paint() {
                                    renderer_.width(), renderer_.height()));
     }
 
-    if (tooltip_visible_ && !tooltip_text_.empty()) {
+    if (tooltip_visible_ && !tooltip_text_.empty() && !transport_.popup_open()) {
         const float width = std::clamp(renderer_.measure_text(tooltip_text_, 11.5f,
                                                               DWRITE_FONT_WEIGHT_MEDIUM) +
                                            20.0f,
@@ -1603,6 +1644,7 @@ void MainWindow::Paint() {
     }
 
     renderer_.End();
+    UpdateTransportPopupWindow();
 }
 
 void MainWindow::PaintEmptyState(D2D1_RECT_F area) {
@@ -1927,6 +1969,65 @@ void MainWindow::PaintTransport() {
     transport_.Paint(renderer_, theme_, MakeTransportState());
 }
 
+void MainWindow::UpdateTransportPopupWindow() {
+    if (transport_popup_window_ == nullptr) {
+        return;
+    }
+    const bool show = TransportVisible() && transport_.popup_open();
+    if (!show) {
+        if (transport_popup_visible_) {
+            ShowWindow(transport_popup_window_, SW_HIDE);
+            transport_popup_visible_ = false;
+        }
+        return;
+    }
+    const D2D1_RECT_F popup = transport_.popup_rect();
+    if (rect_width(popup) <= 0.0f || rect_height(popup) <= 0.0f) {
+        return;
+    }
+    const float scale = DipScale();
+    const int pixel_width =
+        std::max(1, static_cast<int>(std::lround(rect_width(popup) * scale)));
+    const int pixel_height =
+        std::max(1, static_cast<int>(std::lround(rect_height(popup) * scale)));
+    const float dpi = scale * 96.0f;
+    if (pixel_width != transport_popup_width_ || pixel_height != transport_popup_height_ ||
+        std::abs(transport_popup_renderer_.dpi() - dpi) > 0.5f) {
+        transport_popup_width_ = pixel_width;
+        transport_popup_height_ = pixel_height;
+        transport_popup_renderer_.Resize(static_cast<UINT>(pixel_width),
+                                         static_cast<UINT>(pixel_height), dpi);
+        const int radius = std::max(4, static_cast<int>(std::lround(9.0f * scale)));
+        HRGN region = CreateRoundRectRgn(0, 0, pixel_width + 1, pixel_height + 1, radius, radius);
+        SetWindowRgn(transport_popup_window_, region, TRUE);
+    }
+
+    POINT origin{ 0, 0 };
+    ClientToScreen(window_, &origin);
+    const int x = origin.x + static_cast<int>(std::lround(popup.left * scale));
+    const int y = origin.y + static_cast<int>(std::lround(popup.top * scale));
+    SetWindowPos(transport_popup_window_, HWND_TOPMOST, x, y, pixel_width, pixel_height,
+                 SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    transport_popup_visible_ = true;
+    InvalidateRect(transport_popup_window_, nullptr, FALSE);
+}
+
+void MainWindow::PaintTransportPopupWindow(HWND window) {
+    PAINTSTRUCT paint{};
+    HDC dc = BeginPaint(window, &paint);
+    if (dc == nullptr) {
+        return;
+    }
+    RECT client{};
+    GetClientRect(window, &client);
+    if (client.right > 0 && client.bottom > 0 &&
+        transport_popup_renderer_.Begin(theme_.raised)) {
+        transport_.PaintPopup(transport_popup_renderer_, theme_, MakeTransportState());
+        transport_popup_renderer_.End();
+    }
+    EndPaint(window, &paint);
+}
+
 void MainWindow::UpdateTimelinePreview() {
     Tab* tab = ActiveTab();
     const media::PlayerSnapshot& state = player_.state();
@@ -2100,6 +2201,58 @@ LRESULT CALLBACK MainWindow::PreviewProc(HWND window, UINT message, WPARAM wpara
         return 1;
     case WM_NCHITTEST:
         return HTTRANSPARENT;
+    default:
+        break;
+    }
+    return DefWindowProcW(window, message, wparam, lparam);
+}
+
+LRESULT CALLBACK MainWindow::PopupProc(HWND window, UINT message, WPARAM wparam,
+                                       LPARAM lparam) {
+    MainWindow* self = reinterpret_cast<MainWindow*>(
+        GetWindowLongPtrW(window, GWLP_USERDATA));
+    switch (message) {
+    case WM_NCCREATE: {
+        auto* create = reinterpret_cast<CREATESTRUCTW*>(lparam);
+        SetWindowLongPtrW(window, GWLP_USERDATA,
+                          reinterpret_cast<LONG_PTR>(create->lpCreateParams));
+        return TRUE;
+    }
+    case WM_PAINT:
+        if (self != nullptr) {
+            self->PaintTransportPopupWindow(window);
+            return 0;
+        }
+        break;
+    case WM_MOUSEMOVE:
+    case WM_LBUTTONDOWN:
+    case WM_LBUTTONUP:
+    case WM_RBUTTONDOWN:
+    case WM_RBUTTONUP:
+        if (self != nullptr && self->window_ != nullptr) {
+            POINT point{ GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam) };
+            ClientToScreen(window, &point);
+            ScreenToClient(self->window_, &point);
+            if (message == WM_MOUSEMOVE) {
+                TRACKMOUSEEVENT track{ sizeof(track), TME_LEAVE, window, 0 };
+                TrackMouseEvent(&track);
+            }
+            SendMessageW(self->window_, message, wparam, MAKELPARAM(point.x, point.y));
+            return 0;
+        }
+        break;
+    case WM_MOUSELEAVE:
+        if (self != nullptr && self->window_ != nullptr) {
+            SendMessageW(self->window_, WM_MOUSELEAVE, 0, 0);
+            return 0;
+        }
+        break;
+    case WM_ERASEBKGND:
+        return 1;
+    case WM_NCHITTEST:
+        return HTCLIENT;
+    case WM_MOUSEACTIVATE:
+        return MA_NOACTIVATE;
     default:
         break;
     }
@@ -2974,6 +3127,46 @@ void MainWindow::SeekBy(double seconds) {
     }
     player_.SeekRelative(seconds);
     InvalidateAll();
+}
+
+void MainWindow::JumpChapter(int direction) {
+    if (!PlayerUsable() || direction == 0) {
+        return;
+    }
+    const media::PlayerSnapshot& snapshot = player_.state();
+    const std::vector<media::PlayerChapter>& chapters = snapshot.chapters;
+    if (chapters.empty()) {
+        return;
+    }
+    std::size_t target = chapters.size();
+    if (direction > 0) {
+        for (std::size_t index = 0; index < chapters.size(); ++index) {
+            if (chapters[index].time > snapshot.position + 0.05) {
+                target = index;
+                break;
+            }
+        }
+    } else {
+        for (std::size_t index = 0; index < chapters.size(); ++index) {
+            if (chapters[index].time < snapshot.position - 0.25) {
+                target = index;
+            }
+        }
+        if (target == chapters.size()) {
+            SeekPlayerTo(0.0, true);
+            ShowStatus(core::tr(L"Start of the file"));
+            return;
+        }
+    }
+    if (target >= chapters.size()) {
+        return;
+    }
+    SeekPlayerTo(chapters[target].time, true);
+    const std::wstring title =
+        chapters[target].title.empty()
+            ? core::tr(L"Chapter {}", { std::to_wstring(target + 1) })
+            : chapters[target].title;
+    ShowStatus(title + L" \u00B7 " + core::format_timecode(chapters[target].time));
 }
 
 void MainWindow::SeekPlayerTo(double seconds, bool committed) {
@@ -4115,11 +4308,26 @@ std::vector<ui::UiaElement> MainWindow::BuildUiaElements() {
                    state.loaded);
         add_button(L"transport.audio", core::tr(L"Audio track"), transport_.audio_rect(),
                    state.has_audio || !state.audio_tracks.empty());
+        add_button(L"transport.chapters", core::tr(L"Chapters"), transport_.chapters_rect(),
+                   !state.chapters.empty());
         add_button(L"transport.subtitles", core::tr(L"Subtitles"),
                    transport_.subtitles_rect(), !state.subtitle_tracks.empty());
         add_button(L"transport.fullscreen",
                    core::tr(state.fullscreen ? L"Exit fullscreen" : L"Fullscreen"),
                    transport_.fullscreen_rect());
+        if (transport_.popup_open()) {
+            const std::vector<ui::TransportPopupItem> items = transport_.popup_items();
+            for (std::size_t index = 0; index < items.size(); ++index) {
+                std::wstring name = items[index].label;
+                if (!items[index].detail.empty()) {
+                    name += L" \u00B7 " + items[index].detail;
+                }
+                if (add(L"transport.popup." + std::to_wstring(index), std::move(name),
+                        ui::UiaRole::Button, items[index].rect)) {
+                    elements.back().selected = items[index].selected;
+                }
+            }
+        }
     }
 
     if (!fullscreen_ && info_visible_ && tab != nullptr) {
@@ -4232,9 +4440,18 @@ void MainWindow::InvokeUia(std::wstring_view key) {
     } else if (key == L"transport.audio") {
         transport_.OpenAudioPopup();
         InvalidateAll();
+    } else if (key == L"transport.chapters") {
+        transport_.OpenChapterPopup();
+        InvalidateAll();
     } else if (key == L"transport.subtitles") {
         transport_.OpenSubtitlePopup();
         InvalidateAll();
+    } else if (key.starts_with(L"transport.popup.")) {
+        const std::size_t index =
+            static_cast<std::size_t>(_wtoi(std::wstring(key.substr(16)).c_str()));
+        if (transport_.ActivatePopupItem(index)) {
+            InvalidateAll();
+        }
     } else if (key == L"transport.fullscreen") {
         ToggleFullscreen();
     }
@@ -4383,6 +4600,24 @@ TransportState MainWindow::MakeTransportState() const {
     }
     for (const media::PlayerTrack& track : snapshot.subtitle_tracks) {
         state.subtitle_tracks.push_back({ track.id, track.title, track.selected });
+    }
+    for (std::size_t index = 0; index < snapshot.chapters.size(); ++index) {
+        const media::PlayerChapter& chapter = snapshot.chapters[index];
+        ui::TransportChapter row;
+        row.time = chapter.time;
+        row.label = chapter.title.empty()
+                        ? core::tr(L"Chapter {}", { std::to_wstring(index + 1) })
+                        : chapter.title;
+        state.chapters.push_back(std::move(row));
+    }
+    for (std::size_t index = 0; index < state.chapters.size(); ++index) {
+        if (snapshot.position + 0.001 >= state.chapters[index].time) {
+            state.chapters[index].selected = true;
+        }
+        if (index + 1 < state.chapters.size() &&
+            snapshot.position + 0.001 >= state.chapters[index + 1].time) {
+            state.chapters[index].selected = false;
+        }
     }
     if (const Tab* tab = ActiveTab(); tab != nullptr && !tab->error.empty()) {
         state.loaded = false;

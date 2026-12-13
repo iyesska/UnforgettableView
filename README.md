@@ -83,7 +83,9 @@ UnforgettableView.exe [options] [file or folder]
 
 Open a file or folder directly, or drop it on the window. Tabs, the folder grid,
 next/previous navigation, timeline scrubbing with thumbnail preview, frame stepping,
-reverse playback, A-B loop and track selection are all keyboard accessible.
+reverse playback, A-B loop, chapter jumping and track selection are all keyboard
+accessible. The transport bar lists chapters with their timecodes when the file has
+them; `PageUp`/`PageDown` (or `[` and `]`) jump between chapters.
 
 The installer can register the viewer while it is being set up. To make it the default
 viewer for an extension, open **Settings → Apps → Default apps** (the More menu offers

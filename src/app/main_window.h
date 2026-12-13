@@ -99,6 +99,8 @@ private:
     void PaintErrorState(D2D1_RECT_F area, const std::wstring& message);
     void PaintAudioView(D2D1_RECT_F area);
     void PaintTransport();
+    void UpdateTransportPopupWindow();
+    void PaintTransportPopupWindow(HWND window);
     void UpdateTimelinePreview();
     void ShowTimelinePreview(const media::ThumbnailImage& image, double seconds,
                              const std::wstring& key);
@@ -158,6 +160,7 @@ private:
     void RememberPlayback();
     void TogglePlayback();
     void SeekBy(double seconds);
+    void JumpChapter(int direction);
     void SeekPlayerTo(double seconds, bool committed);
     void ScrubWaveformTo(D2D1_POINT_2F point, bool committed);
     void CycleAbLoop();
@@ -168,6 +171,7 @@ private:
     static LRESULT CALLBACK VideoChildProc(HWND window, UINT message, WPARAM wparam,
                                            LPARAM lparam, UINT_PTR subclass, DWORD_PTR ref);
     static LRESULT CALLBACK PreviewProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+    static LRESULT CALLBACK PopupProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
     [[nodiscard]] TransportState MakeTransportState() const;
     [[nodiscard]] bool TransportVisible() const;
     [[nodiscard]] D2D1_RECT_F TransportRect() const;
@@ -246,6 +250,11 @@ private:
     HWND video_surface_ = nullptr;
     HWND preview_window_ = nullptr;
     bool preview_visible_ = false;
+    HWND transport_popup_window_ = nullptr;
+    ui::Renderer transport_popup_renderer_;
+    bool transport_popup_visible_ = false;
+    int transport_popup_width_ = 0;
+    int transport_popup_height_ = 0;
     std::wstring preview_key_;
     std::wstring preview_timecode_;
     std::vector<std::uint8_t> preview_pixels_;
