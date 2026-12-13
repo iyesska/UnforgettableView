@@ -2,6 +2,15 @@
 
 Notable changes to UnforgettableView. Versions follow semantic versioning.
 
+## 0.1.13 — 2026-12-13
+
+- Very large still images are decoded within a 40-megapixel budget, so a 16K
+  scan or panorama can no longer exhaust memory. The status bar still reports
+  the source dimensions, and an image that WIC cannot scale shows a clear error
+  instead of a corrupted frame.
+- The status bar text, including image dimensions and the file's position in the
+  folder, is exposed to UI Automation.
+
 ## 0.1.12 — 2026-12-13
 
 - The tab row no longer clips tabs past the window edge. It scrolls horizontally

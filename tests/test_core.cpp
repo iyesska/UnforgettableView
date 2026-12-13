@@ -2,6 +2,7 @@
 #include "core/storage/settings.h"
 #include "core/text/format.h"
 #include "core/text/localization.h"
+#include "media/image.h"
 
 #include <windows.h>
 
@@ -42,6 +43,23 @@ int main() {
     CHECK(!core::is_subtitle_path(L"C:\\media\\film.mkv"));
     CHECK(!core::is_subtitle_path(L"C:\\media\\film"));
     CHECK(!core::subtitle_dialog_filter().empty());
+
+    const auto eight_k = media::compute_decode_size(7680, 4320, 16384);
+    CHECK(eight_k.width == 7680 && eight_k.height == 4320);
+    const auto panorama = media::compute_decode_size(16384, 2000, 16384);
+    CHECK(panorama.width == 16384 && panorama.height == 2000);
+    const auto side_cap = media::compute_decode_size(20000, 10000, 16384, 0);
+    CHECK(side_cap.width == 16384 && side_cap.height == 8192);
+    const auto giant = media::compute_decode_size(16384, 16384, 16384);
+    CHECK(static_cast<std::uint64_t>(giant.width) * giant.height <=
+          media::kMaxDecodedPixels + 100000);
+    CHECK(giant.width == giant.height);
+    const auto small = media::compute_decode_size(300, 200, 16384);
+    CHECK(small.width == 300 && small.height == 200);
+    const auto very_wide = media::compute_decode_size(40000, 1, 16384);
+    CHECK(very_wide.width == 16384 && very_wide.height == 1);
+    const auto empty = media::compute_decode_size(0, 0, 16384);
+    CHECK(empty.width == 0 && empty.height == 0);
 
     CHECK(core::file_name(L"C:\\media\\holiday.png") == L"holiday.png");
     CHECK(core::parent_path(L"C:\\media\\holiday.png") == L"C:\\media");

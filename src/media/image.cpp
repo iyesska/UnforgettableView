@@ -229,16 +229,12 @@ bool decode_image_ffmpeg(const std::wstring& path, std::uint32_t max_dimension,
     }
 
     const auto source_format = static_cast<AVPixelFormat>(frame->format);
-    int width = frame->width;
-    int height = frame->height;
-    if (max_dimension > 0 &&
-        (static_cast<std::uint32_t>(width) > max_dimension ||
-         static_cast<std::uint32_t>(height) > max_dimension)) {
-        const double scale = static_cast<double>(max_dimension) /
-                             static_cast<double>(std::max(width, height));
-        width = std::max(1, static_cast<int>(std::lround(width * scale)));
-        height = std::max(1, static_cast<int>(std::lround(height * scale)));
-    }
+    result.source_width = static_cast<std::uint32_t>(frame->width);
+    result.source_height = static_cast<std::uint32_t>(frame->height);
+    const DecodeSize target =
+        compute_decode_size(result.source_width, result.source_height, max_dimension);
+    const int width = static_cast<int>(target.width);
+    const int height = static_cast<int>(target.height);
 
     SwsContext* sws = sws_getContext(frame->width, frame->height, source_format, width, height,
                                      AV_PIX_FMT_BGRA, SWS_BILINEAR, nullptr, nullptr, nullptr);
@@ -344,22 +340,24 @@ ImageData decode_image(const std::wstring& path, std::uint32_t max_dimension) {
         result.error = core::tr(L"The file is empty.");
         return result;
     }
+    result.source_width = width;
+    result.source_height = height;
 
-    if (max_dimension > 0 && (width > max_dimension || height > max_dimension)) {
-        const double scale = static_cast<double>(max_dimension) /
-                             static_cast<double>(std::max(width, height));
-        const UINT scaled_width = std::max<UINT>(1, static_cast<UINT>(std::lround(width * scale)));
-        const UINT scaled_height = std::max<UINT>(1, static_cast<UINT>(std::lround(height * scale)));
+    const DecodeSize target = compute_decode_size(width, height, max_dimension);
+    if (target.width != width || target.height != height) {
         ComPtr<IWICBitmapScaler> scaler;
         if (SUCCEEDED(factory->CreateBitmapScaler(scaler.GetAddressOf())) &&
-            SUCCEEDED(scaler->Initialize(source.Get(), scaled_width, scaled_height,
+            SUCCEEDED(scaler->Initialize(source.Get(), target.width, target.height,
                                          WICBitmapInterpolationModeFant))) {
             ComPtr<IWICBitmapSource> scaled;
             scaler.As(&scaled);
             source = std::move(scaled);
+            width = target.width;
+            height = target.height;
+        } else {
+            result.error = core::tr(L"The image is too large to open.");
+            return result;
         }
-        width = scaled_width;
-        height = scaled_height;
     }
 
     ComPtr<IWICFormatConverter> converter;

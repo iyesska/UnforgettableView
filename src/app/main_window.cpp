@@ -2664,6 +2664,31 @@ void MainWindow::PaintInfoPanel(D2D1_RECT_F area) {
     }
 }
 
+std::wstring MainWindow::StatusBarText() const {
+    if (!status_message_.empty() && GetTickCount() - status_started_ < kStatusDurationMs) {
+        return status_message_;
+    }
+    const Tab* tab = ActiveTab();
+    if (tab == nullptr) {
+        return core::tr(L"Open a file or drag one here.");
+    }
+    std::wstring text = tab->title;
+    text += L" · ";
+    text += core::friendly_type_name(tab->path);
+    if (core::is_image_kind(tab->kind) && image_data_.width > 0) {
+        const std::uint32_t width =
+            image_data_.source_width > 0 ? image_data_.source_width : image_data_.width;
+        const std::uint32_t height =
+            image_data_.source_height > 0 ? image_data_.source_height : image_data_.height;
+        text += L" · " + std::to_wstring(width) + L" × " + std::to_wstring(height);
+    }
+    if (!tab->folder_files.empty() && tab->folder_index < tab->folder_files.size()) {
+        text += L" · " + std::to_wstring(tab->folder_index + 1) + L" of " +
+                std::to_wstring(tab->folder_files.size());
+    }
+    return text;
+}
+
 void MainWindow::PaintStatusBar(D2D1_RECT_F area) {
     ID2D1HwndRenderTarget* target = renderer_.target();
     if (target == nullptr) {
@@ -2677,31 +2702,13 @@ void MainWindow::PaintStatusBar(D2D1_RECT_F area) {
                          D2D1::Point2F(area.right, area.top + 0.5f), brush, 1.0f);
     }
 
-    const Tab* tab = ActiveTab();
-    std::wstring left;
-    if (!status_message_.empty() && GetTickCount() - status_started_ < kStatusDurationMs) {
-        left = status_message_;
-    } else if (tab != nullptr) {
-        left = tab->title;
-        left += L" · ";
-        left += core::friendly_type_name(tab->path);
-        if (core::is_image_kind(tab->kind) && image_data_.width > 0) {
-            left += L" · " + std::to_wstring(image_data_.width) + L" × " +
-                    std::to_wstring(image_data_.height);
-        }
-        if (!tab->folder_files.empty() && tab->folder_index < tab->folder_files.size()) {
-            left += L" · " + std::to_wstring(tab->folder_index + 1) + L" of " +
-                    std::to_wstring(tab->folder_files.size());
-        }
-    } else {
-        left = core::tr(L"Open a file or drag one here.");
-    }
-
+    const std::wstring left = StatusBarText();
     renderer_.draw_text(left,
                         D2D1::RectF(area.left + 16.0f, area.top, area.right - 140.0f,
                                     area.bottom),
                         10.5f, DWRITE_FONT_WEIGHT_MEDIUM, theme_.text_muted);
 
+    const Tab* tab = ActiveTab();
     std::wstring right;
     if (tab != nullptr && core::is_image_kind(tab->kind) && image_bitmap_) {
         right = zoom_percent(ImageScale(*tab, MediaRect()), DipScale());
@@ -4744,12 +4751,7 @@ std::vector<ui::UiaElement> MainWindow::BuildUiaElements() {
     }
 
     if (!fullscreen_) {
-        std::wstring status = status_message_;
-        if (status.empty() && tab != nullptr) {
-            status = tab->title;
-        }
-        if (add(L"status", status.empty() ? std::wstring(kWindowTitle) : status,
-                ui::UiaRole::Text,
+        if (add(L"status", StatusBarText(), ui::UiaRole::Text,
                 D2D1::RectF(0.0f, renderer_.height() - ui::kStatusBarHeight,
                             renderer_.width(), renderer_.height()))) {
             elements.back().focusable = false;

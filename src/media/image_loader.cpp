@@ -1,5 +1,8 @@
 #include "media/image_loader.h"
 
+#include "core/text/localization.h"
+
+#include <new>
 #include <utility>
 
 namespace uf::media {
@@ -57,7 +60,14 @@ void ImageLoader::ThreadMain() {
             has_pending_ = false;
         }
 
-        auto* result = new ImageData(decode_image(path, 16384));
+        auto* result = new ImageData();
+        try {
+            *result = decode_image(path, 16384);
+        } catch (const std::bad_alloc&) {
+            result->error = core::tr(L"Not enough memory to open this image.");
+        } catch (...) {
+            result->error = core::tr(L"This file can't be opened");
+        }
         result->request = request;
         if (window_ != nullptr && completion_message_ != 0) {
             PostMessageW(window_, completion_message_, static_cast<WPARAM>(request),
