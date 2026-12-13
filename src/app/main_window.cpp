@@ -4632,6 +4632,13 @@ std::vector<ui::UiaElement> MainWindow::BuildUiaElements() {
             elements.back().automation_id = L"media";
         }
         if (!tab->error.empty()) {
+            const float center_y = (media.top + media.bottom) * 0.5f;
+            const D2D1_RECT_F error_rect =
+                D2D1::RectF(media.left, center_y - 24.0f, media.right, center_y + 60.0f);
+            if (add(L"error", tab->error, ui::UiaRole::Text, error_rect)) {
+                elements.back().help = core::tr(L"This file can't be opened");
+                elements.back().focusable = false;
+            }
             add_button(L"error.open", core::tr(L"Open file"), error_open_rect_);
         }
         if (tab->kind == core::MediaKind::Audio && waveform_.valid &&
@@ -4714,8 +4721,21 @@ std::vector<ui::UiaElement> MainWindow::BuildUiaElements() {
                 transport_.loop_rect())) {
             elements.back().toggled = state.loop;
         }
-        add_button(L"transport.ab", core::tr(L"Loop A-B"), transport_.marker_rect(),
-                   state.loaded);
+        if (add(L"transport.ab", core::tr(L"Loop A-B"), ui::UiaRole::Toggle,
+                transport_.marker_rect())) {
+            elements.back().enabled = state.loaded && state.duration > 0.0;
+            elements.back().toggled = state.ab_a >= 0.0;
+            if (state.ab_a >= 0.0) {
+                const double end =
+                    state.ab_b > state.ab_a ? state.ab_b : state.duration;
+                elements.back().help =
+                    core::tr(L"A-B loop from {} to {}",
+                             { core::format_timecode(state.ab_a),
+                               core::format_timecode(end) });
+            } else {
+                elements.back().help = core::tr(L"No A-B loop");
+            }
+        }
         add_button(L"transport.audio", core::tr(L"Audio track"), transport_.audio_rect(),
                    state.has_audio || !state.audio_tracks.empty());
         add_button(L"transport.chapters", core::tr(L"Chapters"), transport_.chapters_rect(),

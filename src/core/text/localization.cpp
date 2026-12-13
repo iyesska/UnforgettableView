@@ -177,6 +177,8 @@ const std::unordered_map<std::wstring_view, const wchar_t*> kSpanish{
     { L"Loop A set at {}", L"A marcado en {}" },
     { L"Loop B set at {}", L"B marcado en {}" },
     { L"Loop cleared", L"Repetición borrada" },
+    { L"A-B loop from {} to {}", L"Bucle A-B de {} a {}" },
+    { L"No A-B loop", L"Sin bucle A-B" },
     { L"Loading media…", L"Cargando contenido…" },
     { L"Loading video…", L"Cargando vídeo…" },
     { L"Opening {}", L"Abriendo {}" },

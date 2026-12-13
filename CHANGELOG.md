@@ -2,6 +2,13 @@
 
 Notable changes to UnforgettableView. Versions follow semantic versioning.
 
+## 0.1.14 — 2026-12-13
+
+- Error messages for files that cannot be opened are exposed to UI Automation,
+  so assistive tools hear the reason instead of only the generic heading.
+- The A-B loop button is a toggle to accessibility tools, and its help text
+  reports the marked range (for example "A-B loop from 0:02 to 0:03").
+
 ## 0.1.13 — 2026-12-13
 
 - Very large still images are decoded within a 40-megapixel budget, so a 16K
