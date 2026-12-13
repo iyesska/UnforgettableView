@@ -2,6 +2,13 @@
 
 Notable changes to UnforgettableView. Versions follow semantic versioning.
 
+## 0.1.12 — 2026-12-13
+
+- The tab row no longer clips tabs past the window edge. It scrolls horizontally
+  with the mouse wheel, keeps the active tab in view when tabs are opened or
+  switched, and pins the new-tab button to the right edge. Tabs outside the
+  visible row are reported as offscreen to UI Automation.
+
 ## 0.1.11 — 2026-12-13
 
 - The folder grid is fully keyboard operable: arrow keys move between thumbnails,

@@ -35,6 +35,9 @@ public:
     bool OnMouseDown(float x, float y);
     bool OnMouseUp(float x, float y);
     void OnMouseLeave();
+    /// Scrolls the tab row horizontally when it overflows. Returns true when the
+    /// strip can scroll.
+    bool ScrollBy(float delta);
     void SetKeyboardFocus(std::size_t index);
     void ClearKeyboardFocus();
 
@@ -45,6 +48,8 @@ public:
     [[nodiscard]] D2D1_RECT_F tab_rect(std::size_t index) const;
     [[nodiscard]] D2D1_RECT_F close_rect(std::size_t index) const;
     [[nodiscard]] D2D1_RECT_F new_tab_rect() const;
+    /// True when any part of the tab falls inside the visible tab row.
+    [[nodiscard]] bool tab_visible(std::size_t index) const;
 
 private:
     enum class Hit {
@@ -64,10 +69,14 @@ private:
     [[nodiscard]] D2D1_RECT_F CloseRect(std::size_t index) const;
     [[nodiscard]] D2D1_RECT_F NewTabRect() const;
     [[nodiscard]] float TabWidth() const;
+    [[nodiscard]] float TabRegionWidth() const;
+    [[nodiscard]] float MaxScroll() const;
+    void EnsureActiveVisible();
 
     std::vector<Tab> tabs_;
     std::size_t active_ = 0;
     D2D1_RECT_F bounds_{};
+    float scroll_ = 0.0f;
     HitResult hovered_{};
     HitResult pressed_{};
     bool hover_new_tab_ = false;

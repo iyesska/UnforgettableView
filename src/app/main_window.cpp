@@ -1526,6 +1526,12 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
         const int delta = GET_WHEEL_DELTA_WPARAM(wparam);
         const int steps = delta / WHEEL_DELTA;
 
+        if (tab_strip_.contains_point(point.x, point.y)) {
+            if (tab_strip_.ScrollBy(static_cast<float>(-steps) * 64.0f)) {
+                InvalidateAll();
+            }
+            return 0;
+        }
         if (info_visible_ && !fullscreen_ && point.x >= MediaRect().right) {
             info_scroll_ -= steps * 48;
             InvalidateAll();
@@ -4548,10 +4554,12 @@ std::vector<ui::UiaElement> MainWindow::BuildUiaElements() {
             if (add(L"tab:" + path, tabs_[index].title, ui::UiaRole::TabItem,
                     tab_strip_.tab_rect(index))) {
                 elements.back().selected = index == active_tab_;
+                elements.back().offscreen = !tab_strip_.tab_visible(index);
                 elements.back().help = core::friendly_type_name(path);
             }
             if (add(L"tabclose:" + path, core::tr(L"Close tab"), ui::UiaRole::Button,
                     tab_strip_.close_rect(index))) {
+                elements.back().offscreen = !tab_strip_.tab_visible(index);
                 elements.back().help = tabs_[index].title;
             }
         }

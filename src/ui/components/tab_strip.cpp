@@ -43,10 +43,12 @@ void TabStrip::SetTabs(std::vector<Tab> tabs, std::size_t active) {
     if (keyboard_focus_ >= tabs_.size()) {
         keyboard_focus_ = active_;
     }
+    EnsureActiveVisible();
 }
 
 void TabStrip::Layout(D2D1_RECT_F bounds) {
     bounds_ = bounds;
+    EnsureActiveVisible();
 }
 
 void TabStrip::Paint(Renderer& renderer, const Theme& theme, bool window_active) {
@@ -57,6 +59,9 @@ void TabStrip::Paint(Renderer& renderer, const Theme& theme, bool window_active)
 
     const D2D1_RECT_F new_rect = NewTabRect();
 
+    target->PushAxisAlignedClip(
+        D2D1::RectF(bounds_.left, bounds_.top, bounds_.left + TabRegionWidth(), bounds_.bottom),
+        D2D1_ANTIALIAS_MODE_ALIASED);
     for (std::size_t index = 0; index < tabs_.size(); ++index) {
         const D2D1_RECT_F rect = TabRect(index);
         if (rect.left >= bounds_.right || rect.right <= bounds_.left) {
@@ -137,6 +142,7 @@ void TabStrip::Paint(Renderer& renderer, const Theme& theme, bool window_active)
             }
         }
     }
+    target->PopAxisAlignedClip();
 
     const bool new_hovered = hover_new_tab_ || (hovered_.hit == Hit::NewTab);
     const bool new_pressed = pressed_new_tab_ || (pressed_.hit == Hit::NewTab);
@@ -203,6 +209,20 @@ void TabStrip::OnMouseLeave() {
     pressed_new_tab_ = false;
 }
 
+bool TabStrip::ScrollBy(float delta) {
+    const float max = MaxScroll();
+    if (max <= 0.0f) {
+        return false;
+    }
+    const float next = std::clamp(scroll_ + delta, 0.0f, max);
+    if (next == scroll_) {
+        return true;
+    }
+    scroll_ = next;
+    hovered_ = {};
+    return true;
+}
+
 void TabStrip::SetKeyboardFocus(std::size_t index) {
     has_keyboard_focus_ = true;
     keyboard_focus_ = index;
@@ -240,14 +260,32 @@ D2D1_RECT_F TabStrip::new_tab_rect() const {
     return NewTabRect();
 }
 
+bool TabStrip::tab_visible(std::size_t index) const {
+    if (index >= tabs_.size()) {
+        return false;
+    }
+    const D2D1_RECT_F rect = TabRect(index);
+    return rect.right > bounds_.left && rect.left < bounds_.left + TabRegionWidth();
+}
+
 TabStrip::HitResult TabStrip::HitTest(float x, float y) const {
     if (!contains(bounds_, x, y)) {
         return {};
     }
+    if (contains(NewTabRect(), x, y)) {
+        return { Hit::NewTab, 0 };
+    }
+    const float region_right = bounds_.left + TabRegionWidth();
+    if (x > region_right) {
+        return {};
+    }
     for (std::size_t index = 0; index < tabs_.size(); ++index) {
         const D2D1_RECT_F rect = TabRect(index);
-        if (rect.left > bounds_.right) {
+        if (rect.left >= region_right) {
             break;
+        }
+        if (rect.right <= bounds_.left) {
+            continue;
         }
         if (contains(CloseRect(index), x, y)) {
             return { Hit::Close, index };
@@ -256,15 +294,13 @@ TabStrip::HitResult TabStrip::HitTest(float x, float y) const {
             return { Hit::Tab, index };
         }
     }
-    if (contains(NewTabRect(), x, y)) {
-        return { Hit::NewTab, 0 };
-    }
     return {};
 }
 
 D2D1_RECT_F TabStrip::TabRect(std::size_t index) const {
     const float width = TabWidth();
-    const float left = bounds_.left + static_cast<float>(index) * (width + kTabGap);
+    const float left =
+        bounds_.left + static_cast<float>(index) * (width + kTabGap) - scroll_;
     return D2D1::RectF(left, bounds_.top + kTabTop, left + width,
                        bounds_.top + kTabTop + kTabHeight);
 }
@@ -278,19 +314,50 @@ D2D1_RECT_F TabStrip::CloseRect(std::size_t index) const {
 }
 
 D2D1_RECT_F TabStrip::NewTabRect() const {
-    const float left = bounds_.left + static_cast<float>(tabs_.size()) * (TabWidth() + kTabGap);
+    const float after_tabs =
+        bounds_.left + static_cast<float>(tabs_.size()) * (TabWidth() + kTabGap) - scroll_;
+    const float left = std::min(after_tabs, bounds_.right - kNewTabSize);
     return D2D1::RectF(left, bounds_.top + kTabTop + 2.0f, left + kNewTabSize,
                        bounds_.top + kTabTop + 2.0f + kNewTabSize);
 }
 
 float TabStrip::TabWidth() const {
-    const float available = std::max(0.0f, rect_width(bounds_) - kNewTabSize - kTabGap);
+    const float available = TabRegionWidth();
     if (tabs_.empty()) {
         return kTabMinWidth;
     }
     const float gaps = static_cast<float>(tabs_.size() - 1) * kTabGap;
     return std::clamp((available - gaps) / static_cast<float>(tabs_.size()), kTabMinWidth,
                       kTabMaxWidth);
+}
+
+float TabStrip::TabRegionWidth() const {
+    return std::max(0.0f, rect_width(bounds_) - kNewTabSize - kTabGap);
+}
+
+float TabStrip::MaxScroll() const {
+    if (tabs_.empty()) {
+        return 0.0f;
+    }
+    const float content = static_cast<float>(tabs_.size()) * (TabWidth() + kTabGap) - kTabGap;
+    return std::max(0.0f, content - TabRegionWidth());
+}
+
+void TabStrip::EnsureActiveVisible() {
+    if (tabs_.empty()) {
+        scroll_ = 0.0f;
+        return;
+    }
+    const float width = TabWidth();
+    const float raw_left = static_cast<float>(active_) * (width + kTabGap);
+    const float region = TabRegionWidth();
+    float target = scroll_;
+    if (raw_left - target < 0.0f) {
+        target = raw_left;
+    } else if (raw_left - target + width > region) {
+        target = raw_left + width - region;
+    }
+    scroll_ = std::clamp(target, 0.0f, MaxScroll());
 }
 
 } // namespace uf::ui
