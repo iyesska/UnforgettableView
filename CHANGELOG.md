@@ -2,6 +2,13 @@
 
 Notable changes to UnforgettableView. Versions follow semantic versioning.
 
+## 0.1.5 — 2026-12-13
+
+- `Ctrl+,` opens the More menu, so theme, language and playback memory are
+  reachable without the mouse.
+- The More menu gains a checkable **Remember playback position** row. Turning it
+  off forgets the saved positions and stops recording new ones.
+
 ## 0.1.4 — 2026-12-12
 
 - Theme (Dark, Light, System) and interface language (English, Spanish, System)

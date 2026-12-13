@@ -584,6 +584,9 @@ bool MainWindow::OnKeyDown(WPARAM key) {
         case 'W':
             RemoveActiveTab();
             return true;
+        case VK_OEM_COMMA:
+            RunToolbarAction(ToolbarAction::More);
+            return true;
         case VK_TAB:
             if (!tabs_.empty()) {
                 const std::size_t count = tabs_.size();
@@ -3992,6 +3995,9 @@ std::vector<MenuItem> MainWindow::BuildFileMenu() const {
         language_item(ViewCommand::LanguageEnglish, core::Language::English, true),
         language_item(ViewCommand::LanguageSpanish, core::Language::Spanish, false),
         language_item(ViewCommand::LanguageSystem, core::Language::System, false),
+        { static_cast<int>(ViewCommand::ToggleRememberPosition),
+          core::tr(L"Remember playback position"), L"", false, true, true,
+          settings_.remember_position },
     };
 }
 
@@ -4061,7 +4067,23 @@ void MainWindow::HandleViewCommand(int command) {
     case ViewCommand::LanguageSystem:
         SetInterfaceLanguage(core::Language::System);
         break;
+    case ViewCommand::ToggleRememberPosition:
+        SetRememberPosition(!settings_.remember_position);
+        break;
     }
+}
+
+void MainWindow::SetRememberPosition(bool remember) {
+    if (settings_.remember_position == remember) {
+        return;
+    }
+    settings_.remember_position = remember;
+    if (!remember) {
+        settings_.positions.clear();
+    }
+    SaveSession();
+    ShowStatus(core::tr(L"Remember playback position") + L" · " +
+               core::tr(remember ? L"On" : L"Off"));
 }
 
 void MainWindow::SetThemeMode(core::ThemeMode mode) {

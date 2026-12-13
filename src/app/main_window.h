@@ -116,6 +116,7 @@ private:
     void ApplyLanguage();
     void SetThemeMode(core::ThemeMode mode);
     void SetInterfaceLanguage(core::Language language);
+    void SetRememberPosition(bool remember);
     bool UseDarkTheme() const;
     [[nodiscard]] core::ThemeMode EffectiveTheme() const;
     [[nodiscard]] core::Language EffectiveLanguage() const;

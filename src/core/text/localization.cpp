@@ -61,6 +61,7 @@ const std::unordered_map<std::wstring_view, const wchar_t*> kSpanish{
     { L"Start of the file", L"Inicio del archivo" },
     { L"Tracks", L"Pistas" },
     { L"Off", L"Desactivado" },
+    { L"On", L"Activado" },
     { L"No subtitles", L"Sin subtítulos" },
     { L"Load subtitle…", L"Cargar subtítulo…" },
     { L"Load subtitle", L"Cargar subtítulo" },

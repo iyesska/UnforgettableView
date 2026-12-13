@@ -77,6 +77,7 @@ int main() {
     CHECK(core::tr(L"Set as default viewer") == L"Establecer como visor predeterminado");
     CHECK(core::tr(L"Move to Recycle Bin") == L"Mover a la Papelera de reciclaje");
     CHECK(core::tr(L"Selected") == L"Seleccionado");
+    CHECK(core::tr(L"On") == L"Activado");
     CHECK(core::friendly_type_name(L"movie.mp4") == L"Vídeo MP4");
     CHECK(core::friendly_type_name(L"photo.jpg") == L"Imagen JPEG");
     core::set_language(core::Language::English);
