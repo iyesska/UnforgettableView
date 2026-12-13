@@ -555,6 +555,13 @@ bool MainWindow::OnKeyDown(WPARAM key) {
     const Tab* tab = ActiveTab();
 
     if (menu_.open()) {
+        if (menu_showing_intervals_ && (key == VK_ESCAPE || key == VK_LEFT)) {
+            menu_showing_intervals_ = false;
+            menu_.SetTheme(theme_);
+            menu_.Open(BuildFileMenu(), menu_anchor_);
+            InvalidateAll();
+            return true;
+        }
         if (menu_.HandleKey(static_cast<UINT>(key))) {
             InvalidateAll();
             return true;
@@ -4002,10 +4009,29 @@ std::vector<MenuItem> MainWindow::BuildFileMenu() const {
         language_item(ViewCommand::LanguageEnglish, core::Language::English, true),
         language_item(ViewCommand::LanguageSpanish, core::Language::Spanish, false),
         language_item(ViewCommand::LanguageSystem, core::Language::System, false),
+        { static_cast<int>(ViewCommand::SlideshowInterval),
+          core::tr(L"Slideshow interval") + L" · " +
+              std::to_wstring(settings_.slideshow_seconds) + L" s",
+          L"", false, true, true, false },
         { static_cast<int>(ViewCommand::ToggleRememberPosition),
           core::tr(L"Remember playback position"), L"", false, true, true,
           settings_.remember_position },
     };
+}
+
+std::vector<MenuItem> MainWindow::BuildIntervalMenu() const {
+    const std::pair<ViewCommand, int> presets[] = {
+        { ViewCommand::Slideshow3s, 3 },  { ViewCommand::Slideshow5s, 5 },
+        { ViewCommand::Slideshow10s, 10 }, { ViewCommand::Slideshow15s, 15 },
+        { ViewCommand::Slideshow30s, 30 },
+    };
+    std::vector<MenuItem> items;
+    items.push_back({ 0, core::tr(L"Slideshow interval"), L"", false, false, false, false });
+    for (const auto& [command, seconds] : presets) {
+        items.push_back({ static_cast<int>(command), std::to_wstring(seconds) + L" s", L"",
+                          false, false, true, settings_.slideshow_seconds == seconds });
+    }
+    return items;
 }
 
 void MainWindow::OpenMoreMenu() {
@@ -4014,8 +4040,26 @@ void MainWindow::OpenMoreMenu() {
     if (rect_width(anchor) <= 0.0f) {
         top_left = D2D1::Point2F(std::max(8.0f, renderer_.width() - 280.0f), 56.0f);
     }
+    menu_anchor_ = top_left;
+    menu_showing_intervals_ = false;
     menu_.SetTheme(theme_);
     menu_.Open(BuildFileMenu(), top_left);
+}
+
+void MainWindow::OpenIntervalMenu() {
+    menu_showing_intervals_ = true;
+    menu_.SetTheme(theme_);
+    menu_.Open(BuildIntervalMenu(), menu_anchor_);
+}
+
+void MainWindow::SetSlideshowInterval(int seconds) {
+    const int interval = std::clamp(seconds, 2, 60);
+    if (settings_.slideshow_seconds != interval) {
+        settings_.slideshow_seconds = interval;
+        slideshow_last_tick_ = GetTickCount();
+        SaveSession();
+    }
+    ShowStatus(core::tr(L"Slideshow every {} s", { std::to_wstring(interval) }));
 }
 
 void MainWindow::OpenMediaContextMenu(D2D1_POINT_2F point) {
@@ -4023,6 +4067,7 @@ void MainWindow::OpenMediaContextMenu(D2D1_POINT_2F point) {
         return;
     }
     menu_.SetTheme(theme_);
+    menu_showing_intervals_ = false;
     menu_.Open(BuildFileMenu(), point);
 }
 
@@ -4077,6 +4122,24 @@ void MainWindow::HandleViewCommand(int command) {
         break;
     case ViewCommand::ToggleRememberPosition:
         SetRememberPosition(!settings_.remember_position);
+        break;
+    case ViewCommand::SlideshowInterval:
+        OpenIntervalMenu();
+        break;
+    case ViewCommand::Slideshow3s:
+        SetSlideshowInterval(3);
+        break;
+    case ViewCommand::Slideshow5s:
+        SetSlideshowInterval(5);
+        break;
+    case ViewCommand::Slideshow10s:
+        SetSlideshowInterval(10);
+        break;
+    case ViewCommand::Slideshow15s:
+        SetSlideshowInterval(15);
+        break;
+    case ViewCommand::Slideshow30s:
+        SetSlideshowInterval(30);
         break;
     }
 }

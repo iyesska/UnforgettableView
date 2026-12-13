@@ -2,6 +2,12 @@
 
 Notable changes to UnforgettableView. Versions follow semantic versioning.
 
+## 0.1.9 — 2026-12-13
+
+- The More menu gains **Slideshow interval** with 3, 5, 10, 15 and 30 second
+  presets. The choice is saved immediately, restarts the current interval and
+  applies to the running slideshow. `Esc` or `Left` returns to the parent menu.
+
 ## 0.1.8 — 2026-12-13
 
 - The rename and confirmation dialogs now publish their title, message, name

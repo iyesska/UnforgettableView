@@ -17,6 +17,12 @@ enum class ViewCommand : int {
     LanguageSpanish,
     LanguageSystem,
     ToggleRememberPosition,
+    SlideshowInterval,
+    Slideshow3s,
+    Slideshow5s,
+    Slideshow10s,
+    Slideshow15s,
+    Slideshow30s,
 };
 
 } // namespace uf::app

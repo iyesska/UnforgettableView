@@ -8,7 +8,7 @@ backwards, frame by frame.
 
 ## Status
 
-**v0.1.8 — accessible dialogs.** The native shell, image viewer, libmpv
+**v0.1.9 — slideshow interval.** The native shell, image viewer, libmpv
 playback engine, docked transport bar, chapters, external subtitles, media probing,
 folder thumbnails, audio waveform
 with click-and-drag seeking, timeline preview, file command menu, Windows shell integration
@@ -97,7 +97,9 @@ through an open menu, `Enter` activates the highlighted row and `Esc` closes it.
 `+`/`-` step the playback speed through the presets. Time-based files remember
 where you stopped and resume there the next time they are opened. Theme and
 interface language live in the More menu, which `Ctrl+,` opens; `--dark`,
-`--light`, `--english` and `--spanish` override them for a single launch.
+`--light`, `--english` and `--spanish` override them for a single launch. The
+slideshow button advances through the folder, and **Slideshow interval** in the
+same menu sets the pause between images (3, 5, 10, 15 or 30 seconds).
 
 The installer can register the viewer while it is being set up. To make it the default
 viewer for an extension, open **Settings → Apps → Default apps** (the More menu offers

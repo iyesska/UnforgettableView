@@ -206,6 +206,8 @@ private:
     void ShowInExplorer(const std::wstring& path);
     void OpenMoreMenu();
     void OpenMediaContextMenu(D2D1_POINT_2F point);
+    void OpenIntervalMenu();
+    void SetSlideshowInterval(int seconds);
     void HandleViewCommand(int command);
     void BeginRenameActiveFile();
     void ConfirmDeleteActiveFile();
@@ -214,6 +216,7 @@ private:
     void CopyActivePathToClipboard();
     void OpenActiveFileWith();
     [[nodiscard]] std::vector<MenuItem> BuildFileMenu() const;
+    [[nodiscard]] std::vector<MenuItem> BuildIntervalMenu() const;
 
     void SaveSession();
     void RestoreSession();
@@ -330,6 +333,8 @@ private:
     bool grid_visible_ = false;
     bool info_visible_ = false;
     bool slideshow_active_ = false;
+    bool menu_showing_intervals_ = false;
+    D2D1_POINT_2F menu_anchor_ = D2D1::Point2F(0.0f, 0.0f);
     bool fullscreen_ = false;
     bool fullscreen_restore_maximized_ = false;
     WINDOWPLACEMENT saved_placement_{};

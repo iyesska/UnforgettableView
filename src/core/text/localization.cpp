@@ -202,6 +202,8 @@ const std::unordered_map<std::wstring_view, const wchar_t*> kSpanish{
     { L"Resumed at {}", L"Reanudado en {}" },
     { L"Selected", L"Seleccionado" },
     { L"Slideshow interval", L"Intervalo de la presentación" },
+    { L"Slideshow every {} s", L"Presentación cada {} s" },
+    { L"Slideshow interval", L"Intervalo de la presentación" },
     { L"seconds", L"segundos" },
     { L"About", L"Acerca de" },
     { L"Version {}", L"Versión {}" },
