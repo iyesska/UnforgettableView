@@ -8,7 +8,7 @@ backwards, frame by frame.
 
 ## Status
 
-**v0.1.14 — readable errors.** The native shell, image viewer, libmpv
+**v0.1.15 — readable metadata.** The native shell, image viewer, libmpv
 playback engine, docked transport bar, chapters, external subtitles, media probing,
 folder thumbnails, audio waveform
 with click-and-drag seeking, timeline preview, file command menu, Windows shell integration

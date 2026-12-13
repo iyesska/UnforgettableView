@@ -2689,6 +2689,70 @@ std::wstring MainWindow::StatusBarText() const {
     return text;
 }
 
+std::wstring MainWindow::InfoPanelText() const {
+    const Tab* tab = ActiveTab();
+    if (tab == nullptr) {
+        return core::tr(L"No metadata");
+    }
+    std::wstring text =
+        metadata_.title.empty() ? tab->title : metadata_.title;
+    const std::wstring kind =
+        metadata_.kind.empty() ? core::friendly_type_name(tab->path) : metadata_.kind;
+    if (!kind.empty()) {
+        text += L"\n" + kind;
+    }
+    text += L"\n\n" + core::tr(L"Metadata") + L"\n";
+    if (metadata_loading_ && metadata_.items.empty()) {
+        text += core::tr(L"Loading.");
+    } else if (metadata_.items.empty()) {
+        text += core::tr(L"No metadata");
+    } else {
+        for (const media::MetadataItem& item : metadata_.items) {
+            text += item.label + L": " + item.value + L"\n";
+        }
+    }
+    if (core::is_time_based(tab->kind)) {
+        text += L"\n" + core::tr(L"Media") + L"\n";
+        if (!probe_.valid) {
+            text += core::tr(probe_loading_ ? L"Analyzing media." : L"No media info");
+        } else {
+            const auto row = [&](const std::wstring& label, const std::wstring& value) {
+                text += label + L": " + value + L"\n";
+            };
+            if (!probe_.container.empty()) {
+                row(core::tr(L"Container"), probe_.container);
+            }
+            if (!probe_.video_codec.empty()) {
+                row(core::tr(L"Video codec"), probe_.video_codec);
+            }
+            if (probe_.video_width > 0 && probe_.video_height > 0) {
+                row(core::tr(L"Dimensions"),
+                    std::to_wstring(probe_.video_width) + L" × " +
+                        std::to_wstring(probe_.video_height));
+            }
+            if (probe_.frame_rate > 0.0) {
+                row(core::tr(L"Frame rate"), format_frame_rate(probe_.frame_rate));
+            }
+            if (probe_.bitrate > 0) {
+                row(core::tr(L"Bitrate"), format_bits_per_second(probe_.bitrate));
+            }
+            if (!probe_.audio_codec.empty()) {
+                row(core::tr(L"Audio codec"), probe_.audio_codec);
+            }
+            if (probe_.audio_channels > 0) {
+                row(core::tr(L"Channels"), std::to_wstring(probe_.audio_channels));
+            }
+            if (probe_.audio_sample_rate > 0) {
+                row(core::tr(L"Sample rate"), format_hertz(probe_.audio_sample_rate));
+            }
+        }
+    }
+    while (!text.empty() && text.back() == L'\n') {
+        text.pop_back();
+    }
+    return text;
+}
+
 void MainWindow::PaintStatusBar(D2D1_RECT_F area) {
     ID2D1HwndRenderTarget* target = renderer_.target();
     if (target == nullptr) {
@@ -4764,8 +4828,8 @@ std::vector<ui::UiaElement> MainWindow::BuildUiaElements() {
         const D2D1_RECT_F media = MediaRect();
         const D2D1_RECT_F info = D2D1::RectF(media.right, media.top, renderer_.width(),
                                              ContentRect().bottom);
-        if (add(L"info", core::tr(L"Info"), ui::UiaRole::Text, info)) {
-            elements.back().help = core::tr(L"Metadata");
+        if (add(L"info", InfoPanelText(), ui::UiaRole::Text, info)) {
+            elements.back().automation_id = L"info";
             elements.back().focusable = false;
         }
     }

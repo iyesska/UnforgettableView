@@ -111,6 +111,7 @@ private:
     void PaintInfoPanel(D2D1_RECT_F area);
     void PaintStatusBar(D2D1_RECT_F area);
     [[nodiscard]] std::wstring StatusBarText() const;
+    [[nodiscard]] std::wstring InfoPanelText() const;
     void PaintFocusRing(D2D1_RECT_F rect, bool visible);
 
     void ApplyTheme();

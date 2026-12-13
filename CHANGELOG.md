@@ -2,6 +2,12 @@
 
 Notable changes to UnforgettableView. Versions follow semantic versioning.
 
+## 0.1.15 — 2026-12-13
+
+- The information panel is exposed to UI Automation as its real text: file
+  name, type, metadata rows and, for time-based media, the probed container,
+  codecs, dimensions, frame rate, bitrate and audio format.
+
 ## 0.1.14 — 2026-12-13
 
 - Error messages for files that cannot be opened are exposed to UI Automation,
