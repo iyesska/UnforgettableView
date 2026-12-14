@@ -1127,6 +1127,10 @@ void TransportBar::OpenChapterPopup() {
     }
 }
 
+int TransportBar::popup_hovered_index() const noexcept {
+    return hovered_row_;
+}
+
 std::vector<TransportPopupItem> TransportBar::popup_items() const {
     std::vector<TransportPopupItem> items;
     if (popup_ == Popup::None) {

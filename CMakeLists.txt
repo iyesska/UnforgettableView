@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(UnforgettableView
-    VERSION 0.1.15
+    VERSION 0.1.16
     DESCRIPTION "Native Windows media viewer for images, video, GIF and audio"
     HOMEPAGE_URL "https://github.com/iyesska/UnforgettableView"
     LANGUAGES CXX)
@@ -42,6 +42,7 @@ set(UF_SOURCES
     src/app/main_window.cpp
     src/app/menu_window.cpp
     src/app/input_dialog.cpp
+    src/app/help_dialog.cpp
 
     src/core/filesystem/folder_scan.cpp
     src/core/filesystem/folder_scanner.cpp

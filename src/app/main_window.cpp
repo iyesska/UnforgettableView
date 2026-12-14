@@ -2,6 +2,7 @@
 
 #include "app/app_resources.h"
 #include "app/commands.h"
+#include "app/help_dialog.h"
 #include "app/input_dialog.h"
 #include "app/menu_window.h"
 #include "core/filesystem/media_types.h"
@@ -248,6 +249,7 @@ MainWindow::MainWindow() = default;
 MainWindow::~MainWindow() {
     uia_.Detach();
     dialog_.Shutdown();
+    help_.Shutdown();
     menu_.Shutdown();
     transport_popup_renderer_.Shutdown();
     player_.Shutdown();
@@ -391,6 +393,10 @@ bool MainWindow::Initialize(std::wstring& error) {
         return false;
     }
     dialog_.SetTheme(theme_);
+    if (!help_.Initialize(instance_, window_, error)) {
+        return false;
+    }
+    help_.SetTheme(theme_);
 
     title_bar_.SetCallbacks({
         [this] { ShowWindow(window_, SW_MINIMIZE); },
@@ -573,10 +579,12 @@ bool MainWindow::OnKeyDown(WPARAM key) {
                     break;
                 }
             }
+            AnnounceMenuSelection();
             InvalidateAll();
             return true;
         }
         if (menu_.HandleKey(static_cast<UINT>(key))) {
+            AnnounceMenuSelection();
             InvalidateAll();
             return true;
         }
@@ -587,6 +595,7 @@ bool MainWindow::OnKeyDown(WPARAM key) {
 
     if (transport_.popup_open()) {
         if (transport_.HandleKey(static_cast<unsigned>(key))) {
+            AnnounceTransportSelection();
             InvalidateAll();
             return true;
         }
@@ -763,6 +772,10 @@ bool MainWindow::OnKeyDown(WPARAM key) {
             return true;
         }
         return false;
+    case VK_F1:
+        help_.SetTheme(theme_);
+        help_.ShowShortcuts();
+        return true;
     case VK_F2:
         if (tab != nullptr && !dialog_.open()) {
             BeginRenameActiveFile();
@@ -2801,6 +2814,7 @@ void MainWindow::ApplyTheme() {
     theme_ = ui::make_theme(light, platform::system_uses_high_contrast());
     menu_.SetTheme(theme_);
     dialog_.SetTheme(theme_);
+    help_.SetTheme(theme_);
     if (window_ != nullptr) {
         BOOL dark = theme_.dark ? TRUE : FALSE;
         DwmSetWindowAttribute(window_, 20, &dark, sizeof(dark));
@@ -3196,6 +3210,8 @@ void MainWindow::LoadActiveTab() {
     if (resume_hint_seconds_ > 0.0) {
         ShowStatus(core::tr(L"Resumed at {}", { core::format_duration(resume_hint_seconds_) }));
         resume_hint_seconds_ = 0.0;
+    } else {
+        uia_.NotifyLiveRegion();
     }
     InvalidateAll();
 }
@@ -4136,6 +4152,10 @@ std::vector<MenuItem> MainWindow::BuildFileMenu() const {
         { static_cast<int>(ViewCommand::ToggleRememberPosition),
           core::tr(L"Remember playback position"), L"", false, true, true,
           settings_.remember_position },
+        { static_cast<int>(ViewCommand::KeyboardShortcuts),
+          core::tr(L"Keyboard shortcuts"), L"F1", false, true, true },
+        { static_cast<int>(ViewCommand::About), core::tr(L"About UnforgettableView"), L"",
+          false, false, true },
     };
 }
 
@@ -4263,6 +4283,14 @@ void MainWindow::HandleViewCommand(int command) {
         break;
     case ViewCommand::Slideshow30s:
         SetSlideshowInterval(30);
+        break;
+    case ViewCommand::KeyboardShortcuts:
+        help_.SetTheme(theme_);
+        help_.ShowShortcuts();
+        break;
+    case ViewCommand::About:
+        help_.SetTheme(theme_);
+        help_.ShowAbout(UF_VERSION);
         break;
     }
 }
@@ -4554,6 +4582,50 @@ void MainWindow::ShowStatus(std::wstring message) {
     uia_.NotifyLiveRegion();
 }
 
+void MainWindow::Announce(std::wstring message) {
+    if (message.empty() || message == announcement_) {
+        return;
+    }
+    announcement_ = std::move(message);
+    uia_.NotifyLiveRegion(L"announce");
+}
+
+void MainWindow::AnnounceMenuSelection() {
+    const int selected = menu_.selected_index();
+    if (selected < 0 || static_cast<std::size_t>(selected) >= menu_.item_count()) {
+        return;
+    }
+    const MenuItem& item = menu_.item(static_cast<std::size_t>(selected));
+    std::wstring text = item.label;
+    if (!item.shortcut.empty()) {
+        text += L", " + item.shortcut;
+    }
+    if (item.checked) {
+        text += L", " + core::tr(L"Selected");
+    }
+    Announce(std::move(text));
+}
+
+void MainWindow::AnnounceTransportSelection() {
+    if (!transport_.popup_open()) {
+        return;
+    }
+    const std::vector<ui::TransportPopupItem> items = transport_.popup_items();
+    const int hovered = transport_.popup_hovered_index();
+    if (hovered < 0 || static_cast<std::size_t>(hovered) >= items.size()) {
+        return;
+    }
+    const ui::TransportPopupItem& item = items[static_cast<std::size_t>(hovered)];
+    std::wstring text = item.label;
+    if (!item.detail.empty()) {
+        text += L", " + item.detail;
+    }
+    if (item.selected) {
+        text += L", " + core::tr(L"Selected");
+    }
+    Announce(std::move(text));
+}
+
 void MainWindow::ShowError(std::wstring title, std::wstring detail) {
     ShowStatus(std::move(title));
     if (Tab* tab = ActiveTab()) {
@@ -4735,7 +4807,13 @@ std::vector<ui::UiaElement> MainWindow::BuildUiaElements() {
             element.enabled = item.enabled;
             element.focusable = item.enabled && !item.header;
             element.has_focus = static_cast<int>(index) == menu_.selected_index();
-            element.help = item.checked ? core::tr(L"Selected") : std::wstring();
+            std::wstring help = item.checked ? core::tr(L"Selected") : std::wstring();
+            if (!item.shortcut.empty()) {
+                const std::wstring hint =
+                    core::tr(L"Shortcut: {}", { item.shortcut });
+                help = help.empty() ? hint : help + L", " + hint;
+            }
+            element.help = std::move(help);
             elements.push_back(std::move(element));
         }
     }
@@ -4832,6 +4910,13 @@ std::vector<ui::UiaElement> MainWindow::BuildUiaElements() {
             elements.back().automation_id = L"info";
             elements.back().focusable = false;
         }
+    }
+
+    if (!announcement_.empty() &&
+        add(L"announce", announcement_, ui::UiaRole::Text,
+            D2D1::RectF(0.0f, 0.0f, 1.0f, 1.0f))) {
+        elements.back().focusable = false;
+        elements.back().automation_id = L"announce";
     }
 
     if (!fullscreen_) {

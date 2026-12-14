@@ -4,6 +4,7 @@
 #include "core/filesystem/folder_scanner.h"
 #include "core/filesystem/media_types.h"
 #include "core/storage/settings.h"
+#include "app/help_dialog.h"
 #include "app/input_dialog.h"
 #include "app/menu_window.h"
 #include "media/image.h"
@@ -227,6 +228,11 @@ private:
     void CaptureWindowToPng(const std::wstring& path);
     bool OnKeyDown(WPARAM key);
     void ShowStatus(std::wstring message);
+    /// Speaks a short state change through the dedicated live region without
+    /// touching the visible status line.
+    void Announce(std::wstring message);
+    void AnnounceMenuSelection();
+    void AnnounceTransportSelection();
     void ShowError(std::wstring title, std::wstring detail);
     void InvalidateAll();
     void InvalidateContent();
@@ -261,6 +267,7 @@ private:
     TransportBar transport_;
     MenuWindow menu_;
     InputDialog dialog_;
+    HelpDialog help_;
     UiaProvider uia_;
     core::Settings settings_;
     std::wstring settings_path_;
@@ -348,6 +355,7 @@ private:
     int grid_hover_index_ = -1;
     int selected_grid_index_ = -1;
     std::wstring status_message_;
+    std::wstring announcement_;
     DWORD status_started_ = 0;
     DWORD slideshow_last_tick_ = 0;
     std::wstring tooltip_text_;

@@ -5,6 +5,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace uf::ui {
@@ -76,8 +77,8 @@ public:
     void Detach();
     [[nodiscard]] LRESULT HandleGetObject(WPARAM wparam, LPARAM lparam);
 
-    /// Announces the current status line to screen readers.
-    void NotifyLiveRegion();
+    /// Announces the current text of the live region `key` to screen readers.
+    void NotifyLiveRegion(std::wstring_view key = L"status");
 
 private:
     struct Impl;

@@ -118,6 +118,8 @@ public:
     [[nodiscard]] D2D1_RECT_F subtitles_rect() const noexcept;
     [[nodiscard]] D2D1_RECT_F fullscreen_rect() const noexcept;
     [[nodiscard]] std::vector<TransportPopupItem> popup_items() const;
+    /// The row highlighted by the keyboard or mouse, or -1.
+    [[nodiscard]] int popup_hovered_index() const noexcept;
     bool ActivatePopupItem(std::size_t index);
     void OpenAudioPopup();
     void OpenSubtitlePopup();

@@ -733,7 +733,7 @@ HRESULT ElementProvider::GetPropertyValue(PROPERTYID property, VARIANT* result) 
         }
         break;
     case UIA_LiveSettingPropertyId:
-        if (element->key == L"status") {
+        if (element->key == L"status" || element->key == L"announce") {
             *result = IntVariant(1);
         }
         break;
@@ -1224,12 +1224,12 @@ LRESULT UiaProvider::HandleGetObject(WPARAM wparam, LPARAM lparam) {
     return 0;
 }
 
-void UiaProvider::NotifyLiveRegion() {
+void UiaProvider::NotifyLiveRegion(std::wstring_view key) {
     if (!impl_ || !impl_->attached || impl_->root == nullptr) {
         return;
     }
     for (const UiaElement& element : impl_->Current()) {
-        if (element.key != L"status") {
+        if (element.key != key) {
             continue;
         }
         auto* provider = new ElementProvider(impl_, element.key);

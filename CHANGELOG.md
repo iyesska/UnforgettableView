@@ -2,7 +2,20 @@
 
 Notable changes to UnforgettableView. Versions follow semantic versioning.
 
-## 0.1.15 — 2026-12-13
+## 0.1.16 - 2026-12-14
+
+- Press F1, or pick Keyboard shortcuts from the More menu, to open a
+  scrollable reference that lists every command with the key that runs it.
+  It closes with Escape, Enter or Space and is fully exposed to UI Automation.
+- About UnforgettableView joins the More menu and reports the real build
+  version, the tagline and what the app is built with.
+- Screen readers now announce the highlighted row while moving through menus
+  and transport popups, including its shortcut and whether it is the active
+  value. Tab and file changes continue to be announced through the status line.
+- Menu rows expose their shortcut as UI Automation help text, and key names in
+  the reference are localized for Spanish keyboards.
+
+## 0.1.15 - 2026-12-13
 
 - The information panel is exposed to UI Automation as its real text: file
   name, type, metadata rows and, for time-based media, the probed container,

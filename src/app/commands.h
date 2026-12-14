@@ -23,6 +23,8 @@ enum class ViewCommand : int {
     Slideshow10s,
     Slideshow15s,
     Slideshow30s,
+    KeyboardShortcuts,
+    About,
 };
 
 } // namespace uf::app
