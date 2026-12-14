@@ -3,17 +3,18 @@
 ; Build the portable stage first:
 ;   powershell -ExecutionPolicy Bypass -File scripts\package.ps1 -SkipBuild
 ; Then compile this script with Inno Setup 6:
-;   ISCC.exe /DAppVersion=0.1.20 /DStageDir=..\dist\UnforgettableView-0.1.20-portable-x64 ^
+;   ISCC.exe /DAppVersion=0.1.21 /DStageDir=..\dist\UnforgettableView-0.1.21-portable-x64 ^
 ;            /DOutputDir=..\dist installer\UnforgettableView.iss
 
 #define AppName "UnforgettableView"
 #define AppPublisher "iyesska"
+#define AppCopyright "Copyright (C) 2026 iyesska"
 #define AppURL "https://github.com/iyesska/UnforgettableView"
 #define AppExeName "UnforgettableView.exe"
 #define AppId "{{7B1F0E2C-4A9D-4C3B-9F8E-2D5A6C1B7E40}"
 
 #ifndef AppVersion
-  #define AppVersion "0.1.20"
+  #define AppVersion "0.1.21"
 #endif
 #ifndef StageDir
   #define StageDir "..\dist\UnforgettableView-" + AppVersion + "-portable-x64"
@@ -28,6 +29,7 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher={#AppPublisher}
+AppCopyright={#AppCopyright}
 AppPublisherURL={#AppURL}
 AppSupportURL={#AppURL}
 AppUpdatesURL={#AppURL}/releases
@@ -52,6 +54,7 @@ ChangesAssociations=yes
 AllowNoIcons=yes
 LicenseFile=..\LICENSE
 VersionInfoCompany={#AppPublisher}
+VersionInfoCopyright={#AppCopyright}
 VersionInfoDescription={#AppName} installer
 VersionInfoProductName={#AppName}
 VersionInfoProductVersion={#AppVersion}
