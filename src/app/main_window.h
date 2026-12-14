@@ -167,6 +167,7 @@ private:
     void FocusUia(std::wstring_view key);
 
     void InitializePlayer();
+    void ReleasePlayer();
     void PumpPlayer();
     void RememberPlayback();
     [[nodiscard]] double SavedPlaybackPosition(const std::wstring& path) const;
@@ -334,6 +335,7 @@ private:
     std::uint64_t thumbnail_generation_ = 0;
 
     Microsoft::WRL::ComPtr<ID2D1Bitmap> image_bitmap_;
+    std::uint64_t image_generation_ = 0;
     Microsoft::WRL::ComPtr<ID2D1BitmapBrush> checker_brush_;
     std::uint64_t checker_generation_ = 0;
     bool checker_light_ = false;

@@ -8,7 +8,7 @@ backwards, frame by frame.
 
 ## Status
 
-**v0.1.16 - help built in.** The native shell, image viewer, libmpv
+**v0.1.17 - light on memory.** The native shell, image viewer, libmpv
 playback engine, docked transport bar, chapters, external subtitles, media probing,
 folder thumbnails, audio waveform
 with click-and-drag seeking, timeline preview, file command menu, Windows shell integration
@@ -17,7 +17,9 @@ the portable build are implemented. Images decode through WIC, with an FFmpeg fa
 RAW, HEIC, AVIF, JPEG XL, TGA and EXR files. The window publishes a UI Automation tree so
 screen readers and automation tools can operate every control, and announces menu, tab and
 file changes as they happen. Press F1 for the keyboard shortcut reference, or open About
-from the More menu to see the build version. The GitHub Actions pipeline
+from the More menu to see the build version. Images release their pixel buffer after
+upload, libmpv only starts for time-based media, and every cache has a hard budget, so
+large photos, long videos and huge folders stay light. The GitHub Actions pipeline
 builds, tests and publishes both artifacts. See the [decision log](docs/decisiones.md) for
 the confirmed scope.
 

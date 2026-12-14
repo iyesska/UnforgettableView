@@ -230,7 +230,9 @@ bool Player::Initialize(HWND video_window, std::wstring& error) {
     option("audio-client-name", "UnforgettableView");
     option("resume-playback", "no");
     option("save-position-on-quit", "no");
-    option("cache", "yes");
+    // Local files do not need a read-ahead cache; leaving it on lets libmpv
+    // reserve over a hundred megabytes for a file the OS already caches.
+    option("cache", "no");
     option("sub-auto", "fuzzy");
     option("audio-file-auto", "fuzzy");
     option("volume-max", "100");

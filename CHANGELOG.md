@@ -2,6 +2,22 @@
 
 Notable changes to UnforgettableView. Versions follow semantic versioning.
 
+## 0.1.17 - 2026-12-14
+
+- Still images hand their pixels to the device bitmap and free the CPU copy at
+  once. A 40-megapixel photo now peaks near 107 MB of working set instead of
+  279 MB, and commits 325 MB instead of 510 MB.
+- libmpv starts the first time a video, GIF or audio file is opened, and is
+  torn down again when no time-based file is on screen. Image-only sessions
+  never load the playback engine.
+- Local playback no longer keeps libmpv's read-ahead cache enabled, so a long
+  video cannot grow the demuxer cache in the background.
+- The thumbnail cache keeps half the pixels and fewer entries (48 MB and 192),
+  which trims the footprint of very large folders; a folder of 200 photos now
+  uses 102 MB of working set instead of 131 MB.
+- If the Direct2D render target is ever recreated, the open image is decoded
+  again instead of showing an empty frame.
+
 ## 0.1.16 - 2026-12-14
 
 - Press F1, or pick Keyboard shortcuts from the More menu, to open a

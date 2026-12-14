@@ -469,7 +469,8 @@ bool MainWindow::Initialize(std::wstring& error) {
             0, kVideoSurfaceClass, L"", WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS, 0, 0, 0, 0,
             window_, nullptr, instance_, nullptr);
     }
-    InitializePlayer();
+    // The playback engine starts on demand, the first time a video or audio
+    // file is opened, so image sessions never pay for libmpv's memory.
 
     WNDCLASSEXW preview_class{};
     preview_class.cbSize = sizeof(preview_class);
@@ -1874,6 +1875,13 @@ void MainWindow::PaintImage(D2D1_RECT_F area) {
     if (!image_bitmap_) {
         return;
     }
+    if (image_generation_ != renderer_.target_generation()) {
+        // The device bitmap died with the old render target; the pixels were
+        // released after upload, so read them again from the file.
+        image_bitmap_.Reset();
+        LoadImageForActiveTab();
+        return;
+    }
 
     const float image_width = static_cast<float>(image_data_.width);
     const float image_height = static_cast<float>(image_data_.height);
@@ -3076,6 +3084,7 @@ void MainWindow::CloseTab(std::size_t index) {
         info_visible_ = false;
         player_.Stop();
         KillTimer(window_, kPlayerTimer);
+        ReleasePlayer();
         UpdateVideoSurface();
         UpdateTabs();
         UpdateWindowTitle();
@@ -3165,6 +3174,9 @@ void MainWindow::LoadActiveTab() {
     }
 
     if (core::is_time_based(tab->kind)) {
+        if (!player_ready_ && player_error_.empty()) {
+            InitializePlayer();
+        }
         if (PlayerUsable()) {
             player_.Load(tab->path, tab->position, tab->speed != 0.0 ? tab->speed : 1.0);
             player_.SetLoop(tab->loop);
@@ -3188,6 +3200,7 @@ void MainWindow::LoadActiveTab() {
         KillTimer(window_, kPlayerTimer);
         player_scrubbing_ = false;
         player_resume_after_scrub_ = false;
+        ReleasePlayer();
     }
 
     metadata_loader_.Request(tab->path, metadata_request_);
@@ -3275,6 +3288,17 @@ void MainWindow::InitializePlayer() {
     }
     player_ready_ = true;
     player_.SetVolume(settings_.volume);
+}
+
+void MainWindow::ReleasePlayer() {
+    if (!player_ready_) {
+        return;
+    }
+    // libmpv keeps decoder and GPU resources while idle, so tear it down as
+    // soon as no video, animation or audio is on screen.
+    player_.Shutdown();
+    player_ready_ = false;
+    video_forwarded_ = false;
 }
 
 void MainWindow::PumpPlayer() {
@@ -3719,6 +3743,11 @@ void MainWindow::OnImageLoaded(media::ImageData* raw) {
     image_bitmap_ = renderer_.create_bitmap_from_pixels(image_data_.pixels.data(),
                                                          image_data_.width, image_data_.height,
                                                          image_data_.stride);
+    image_generation_ = renderer_.target_generation();
+    // The device bitmap keeps its own copy, so the CPU buffer can go now. A
+    // 40-megapixel photo would otherwise hold 160 MB for as long as it is open.
+    std::vector<std::uint8_t>().swap(image_data_.pixels);
+    image_data_.stride = 0;
     if (!image_bitmap_) {
         tab->error = core::tr(L"The image could not be displayed.");
         ShowStatus(tab->error);
@@ -3859,8 +3888,8 @@ ID2D1Bitmap* MainWindow::LookupThumbnail(const std::wstring& key) {
 }
 
 void MainWindow::TrimThumbnailCache() {
-    constexpr std::size_t kMaxBytes = 96ull * 1024ull * 1024ull;
-    constexpr std::size_t kMaxEntries = 320;
+    constexpr std::size_t kMaxBytes = 48ull * 1024ull * 1024ull;
+    constexpr std::size_t kMaxEntries = 192;
     while (!thumbnail_order_.empty() &&
            (thumbnail_bytes_ > kMaxBytes ||
             thumbnail_pixels_.size() + thumbnail_bitmaps_.size() > kMaxEntries)) {
