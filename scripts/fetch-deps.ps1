@@ -1,4 +1,4 @@
-# Fetches the runtime binaries that are too large to commit:
+﻿# Fetches the runtime binaries that are too large to commit:
 #   third_party/mpv/libmpv-2.dll          playback engine
 #   third_party/ffmpeg/{include,lib,bin}  probe, thumbnails and waveforms
 #
@@ -40,18 +40,80 @@ function Clear-Directory([string]$path) {
     Ensure-Directory $path
 }
 
+function Resolve-SourceForgeUrl([string]$url) {
+    # SourceForge serves an HTML interstitial with a signed meta-refresh URL to the
+    # real mirror instead of the file itself. Follow it before downloading.
+    if ($url -notmatch '(?i)^https://sourceforge\.net/.+/download') {
+        return $url
+    }
+    Write-Step 'Resolving the SourceForge mirror'
+    $page = Invoke-WebRequest -Uri $url -UseBasicParsing -MaximumRedirection 5
+    $refresh = [regex]::Match($page.Content,
+        '(?i)<meta\s+http-equiv="refresh"\s+content="\d+\s*;\s*url=([^"]+)"')
+    if (-not $refresh.Success) {
+        return $url
+    }
+    return [System.Net.WebUtility]::HtmlDecode($refresh.Groups[1].Value)
+}
+
+function Test-IsHtml([string]$path) {
+    $stream = [System.IO.File]::OpenRead($path)
+    try {
+        $first = $stream.ReadByte()
+    } finally {
+        $stream.Dispose()
+    }
+    return ($first -eq 0x3C) # '<'
+}
+
 function Invoke-Download([string]$url, [string]$destination) {
     if (Test-Path -LiteralPath $url) {
         Write-Step "Using local archive $url"
         Copy-Item -LiteralPath $url -Destination $destination -Force
         return
     }
-    Write-Step "Downloading $url"
-    Invoke-WebRequest -Uri $url -OutFile $destination -UseBasicParsing
+    $direct = Resolve-SourceForgeUrl $url
+    Write-Step "Downloading $direct"
+    Invoke-WebRequest -Uri $direct -OutFile $destination -UseBasicParsing
+    if (Test-IsHtml $destination) {
+        throw "The server returned an HTML page instead of $url. Pass -MpvUrl or -FFmpegUrl pointing at the archive."
+    }
 }
 
-function Expand-ArchiveWithTar([string]$archive, [string]$destination) {
+function Find-SevenZip {
+    $command = Get-Command 7z.exe -ErrorAction SilentlyContinue
+    if ($command) {
+        return $command.Source
+    }
+    $candidates = @(
+        (Join-Path ${env:ProgramFiles} '7-Zip\7z.exe'),
+        (Join-Path ${env:ProgramFiles(x86)} '7-Zip\7z.exe')
+    )
+    foreach ($candidate in $candidates) {
+        if ($candidate -and (Test-Path -LiteralPath $candidate)) {
+            return $candidate
+        }
+    }
+
+    # Standalone extractor, public domain, no installer required.
+    $local = Join-Path $tempRoot '7zr.exe'
+    if (-not (Test-Path -LiteralPath $local)) {
+        Write-Step 'Downloading the standalone 7-Zip extractor (7zr.exe)'
+        Invoke-WebRequest -Uri 'https://www.7-zip.org/a/7zr.exe' -OutFile $local -UseBasicParsing
+    }
+    return $local
+}
+
+function Expand-ArchiveSafe([string]$archive, [string]$destination) {
     Ensure-Directory $destination
+    if ($archive -match '(?i)\.7z$') {
+        $sevenZip = Find-SevenZip
+        & $sevenZip x $archive "-o$destination" -y | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            throw "Could not extract $archive. 7-Zip failed with exit code $LASTEXITCODE."
+        }
+        return
+    }
     & tar -xf $archive -C $destination
     if ($LASTEXITCODE -ne 0) {
         throw "Could not extract $archive. Windows tar (bsdtar) failed with exit code $LASTEXITCODE."
@@ -93,7 +155,7 @@ function Install-Mpv {
     Clear-Directory $work
     $archive = Join-Path $work 'mpv-dev.7z'
     Invoke-Download $url $archive
-    Expand-ArchiveWithTar $archive $extract
+    Expand-ArchiveSafe $archive $extract
 
     $library = Find-FirstFile $extract 'libmpv-2.dll'
     if ($null -eq $library) {
@@ -137,7 +199,7 @@ function Install-FFmpeg {
     Clear-Directory $work
     $archive = Join-Path $work 'ffmpeg-shared.zip'
     Invoke-Download $FFmpegUrl $archive
-    Expand-ArchiveWithTar $archive $extract
+    Expand-ArchiveSafe $archive $extract
 
     $header = Find-FirstFile $extract 'avformat.h'
     if ($null -eq $header) {
