@@ -20,9 +20,9 @@ A fast, native media viewer for Windows: images, video, GIFs and audio.
 
 <img src="docs/screenshots/viewer-light.png" alt="UnforgettableView showing a photo in the light theme" width="900">
 
-<img src="docs/screenshots/player-dark.png" alt="Video playback with the transport bar, timeline and speed controls" width="900">
+<img src="docs/screenshots/demo.gif" alt="Pausing a video, stepping backwards and forwards frame by frame, and seeking" width="860">
 
-<sub>Video playback with frame stepping, speed and the timeline. Sample clip: Big Buck Bunny, © Blender Foundation, CC BY 3.0.</sub>
+<sub>Pause, step back, step forward, seek. Sample clip: Big Buck Bunny, © Blender Foundation, CC BY 3.0.</sub>
 
 </div>
 
