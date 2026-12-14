@@ -11,14 +11,13 @@
 namespace uf::platform {
 namespace {
 
-constexpr wchar_t kProgId[] = L"UnforgettableView.File";
 constexpr wchar_t kApplicationKey[] = L"Software\\iyesska\\UnforgettableView";
 constexpr wchar_t kCapabilitiesKey[] =
     L"Software\\iyesska\\UnforgettableView\\Capabilities";
 constexpr wchar_t kRegisteredApplications[] = L"Software\\RegisteredApplications";
 constexpr wchar_t kApplicationName[] = L"UnforgettableView";
 
-constexpr std::array<std::wstring_view, 38> kExtensions{
+constexpr std::array<std::wstring_view, 37> kExtensions{
     L".jpg",  L".jpeg", L".png",  L".gif",  L".webp", L".bmp",  L".tif",
     L".tiff", L".ico",  L".avif", L".heic", L".jxl",  L".mp4",  L".m4v",
     L".mkv",  L".webm", L".mov",  L".avi",  L".wmv",  L".flv",  L".mpg",
@@ -90,7 +89,7 @@ bool extension_default_matches(const std::wstring& extension) {
     const bool matches =
         RegQueryValueExW(key, nullptr, nullptr, &type, reinterpret_cast<BYTE*>(buffer),
                          &size) == ERROR_SUCCESS &&
-        type == REG_SZ && _wcsicmp(buffer, kProgId) == 0;
+        type == REG_SZ && _wcsicmp(buffer, kFileProgId.data()) == 0;
     RegCloseKey(key);
     return matches;
 }
@@ -106,12 +105,16 @@ void claim_extension_default(HKEY extension_key) {
         (status == ERROR_SUCCESS || status == ERROR_MORE_DATA) && existing[0] != L'\0';
     // Never overwrite another application's per-user default; adding the ProgID
     // to OpenWithProgids is enough to appear in the Open with list.
-    if (!have_value || _wcsicmp(existing, kProgId) == 0) {
-        set_value(extension_key, nullptr, kProgId);
+    if (!have_value || _wcsicmp(existing, kFileProgId.data()) == 0) {
+        set_value(extension_key, nullptr, std::wstring(kFileProgId));
     }
 }
 
 } // namespace
+
+std::span<const std::wstring_view> supported_extensions() {
+    return kExtensions;
+}
 
 bool register_shell_integration(const std::wstring& executable,
                                 const std::wstring& open_label,
@@ -123,7 +126,8 @@ bool register_shell_integration(const std::wstring& executable,
     const std::wstring quoted_executable = quote(executable);
 
     HKEY prog_id = nullptr;
-    if (!create_key(HKEY_CURRENT_USER, std::wstring(L"Software\\Classes\\") + kProgId,
+    if (!create_key(HKEY_CURRENT_USER,
+                    std::wstring(L"Software\\Classes\\") + std::wstring(kFileProgId),
                     prog_id)) {
         error = core::tr(L"Windows could not record the file handler.");
         return false;
@@ -135,13 +139,16 @@ bool register_shell_integration(const std::wstring& executable,
 
     HKEY icon = nullptr;
     if (create_key(HKEY_CURRENT_USER,
-                   std::wstring(L"Software\\Classes\\") + kProgId + L"\\DefaultIcon", icon)) {
+                   std::wstring(L"Software\\Classes\\") + std::wstring(kFileProgId) +
+                       L"\\DefaultIcon",
+                   icon)) {
         ok = set_value(icon, nullptr, quoted_executable + L",0") && ok;
         RegCloseKey(icon);
     }
 
     HKEY command = nullptr;
-    if (create_key(HKEY_CURRENT_USER, std::wstring(L"Software\\Classes\\") + kProgId +
+    if (create_key(HKEY_CURRENT_USER, std::wstring(L"Software\\Classes\\") +
+                                          std::wstring(kFileProgId) +
                                           L"\\shell\\open\\command",
                    command)) {
         ok = set_value(command, nullptr, quoted_executable + L" \"%1\"") && ok;
@@ -172,13 +179,15 @@ bool register_shell_integration(const std::wstring& executable,
         }
         HKEY open_with = nullptr;
         if (create_key(HKEY_CURRENT_USER, classes + L"\\OpenWithProgids", open_with)) {
-            ok = set_value(open_with, kProgId, L"", REG_NONE) && ok;
+            ok = set_value(open_with, kFileProgId.data(), L"", REG_NONE) && ok;
             RegCloseKey(open_with);
         }
         HKEY association = nullptr;
         if (create_key(HKEY_CURRENT_USER,
                        std::wstring(kCapabilitiesKey) + L"\\FileAssociations", association)) {
-            ok = set_value(association, std::wstring(extension).c_str(), kProgId) && ok;
+            ok = set_value(association, std::wstring(extension).c_str(),
+                           std::wstring(kFileProgId)) &&
+                 ok;
             RegCloseKey(association);
         }
     }
@@ -194,13 +203,15 @@ bool register_shell_integration(const std::wstring& executable,
 
 bool unregister_shell_integration(std::wstring& error) {
     bool ok = true;
-    remove_tree(HKEY_CURRENT_USER, std::wstring(L"Software\\Classes\\") + kProgId);
+    remove_tree(HKEY_CURRENT_USER,
+                std::wstring(L"Software\\Classes\\") + std::wstring(kFileProgId));
     remove_value(HKEY_CURRENT_USER, kRegisteredApplications, kApplicationName);
     remove_tree(HKEY_CURRENT_USER, kApplicationKey);
 
     for (const std::wstring_view extension : kExtensions) {
         const std::wstring classes = L"Software\\Classes\\" + std::wstring(extension);
-        remove_value(HKEY_CURRENT_USER, classes + L"\\OpenWithProgids", kProgId);
+        remove_value(HKEY_CURRENT_USER, classes + L"\\OpenWithProgids",
+                     kFileProgId.data());
         if (extension_default_matches(std::wstring(extension))) {
             remove_value(HKEY_CURRENT_USER, classes, nullptr);
         }
@@ -214,8 +225,18 @@ bool unregister_shell_integration(std::wstring& error) {
 }
 
 void open_default_apps_settings() {
-    ShellExecuteW(nullptr, L"open", L"ms-settings:defaultapps", nullptr, nullptr,
-                  SW_SHOWNORMAL);
+    // Windows 11 accepts the registered app filter and lands on the
+    // UnforgettableView page. Older builds ignore the query and open Default
+    // apps; ShellExecuteW still succeeds, so keep a generic retry only for a
+    // real failure to launch the URI.
+    const HINSTANCE result =
+        ShellExecuteW(nullptr, L"open",
+                      L"ms-settings:defaultapps?registeredAppUser=UnforgettableView",
+                      nullptr, nullptr, SW_SHOWNORMAL);
+    if (reinterpret_cast<INT_PTR>(result) <= 32) {
+        ShellExecuteW(nullptr, L"open", L"ms-settings:defaultapps", nullptr, nullptr,
+                      SW_SHOWNORMAL);
+    }
 }
 
 } // namespace uf::platform

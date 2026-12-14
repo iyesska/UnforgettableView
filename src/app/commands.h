@@ -10,6 +10,8 @@ enum class ViewCommand : int {
     OpenWith,
     CopyPath,
     SetDefaultViewer,
+    OpenDefaultApps,
+    RestorePreviousDefaults,
     ThemeDark,
     ThemeLight,
     ThemeSystem,

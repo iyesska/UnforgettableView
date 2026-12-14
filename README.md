@@ -8,7 +8,7 @@ backwards, frame by frame.
 
 ## Status
 
-**v0.1.19 - guided first run.** The native shell, image viewer, libmpv
+**v0.1.20 - one-step defaults.** The native shell, image viewer, libmpv
 playback engine, docked transport bar, chapters, external subtitles, media probing,
 folder thumbnails, audio waveform
 with click-and-drag seeking, timeline preview, file command menu, Windows shell integration
@@ -17,9 +17,10 @@ the portable build are implemented. Images decode through WIC, with an FFmpeg fa
 RAW, HEIC, AVIF, JPEG XL, TGA and EXR files. The window publishes a UI Automation tree so
 screen readers and automation tools can operate every control, and announces menu, tab and
 file changes as they happen. Press F1 for the keyboard shortcut reference, or open About
-from the More menu to see the build version. On first launch a short guide reminds you
-that Windows requires confirming UnforgettableView as the default viewer and opens Default
-apps in one step. Images release their pixel buffer after
+from the More menu to see the build version. On first launch UnforgettableView can claim
+every supported photo, video, GIF and audio type in one step: it records and verifies the
+same per-user choices Windows keeps, explains that Windows has no supported bulk switch,
+and offers to restore the previous apps later. Images release their pixel buffer after
 upload, libmpv only starts for time-based media, and every cache has a hard budget, so
 large photos, long videos and huge folders stay light. Folder thumbnails decode on two
 background workers, and the playback heartbeat slows down when video is paused. The GitHub Actions pipeline
@@ -110,9 +111,13 @@ interface language live in the More menu, which `Ctrl+,` opens; `--dark`,
 slideshow button advances through the folder, and **Slideshow interval** in the
 same menu sets the pause between images (3, 5, 10, 15 or 30 seconds).
 
-The installer can register the viewer while it is being set up. To make it the default
-viewer for an extension, open **Settings → Apps → Default apps** (the More menu offers
-**Set as default viewer**), or use **Open with → Choose another app → Always use this app**.
+The installer can register the viewer while it is being set up. **More → Set as default
+for all types** claims every supported extension at once and verifies the result; **More →
+Restore previous defaults** puts back the apps that were used before. To choose individual
+types, open **Settings → Apps → Default apps** (the More menu offers **Open Default apps**),
+or use **Open with → Choose another app → Always use this app**. The bulk action uses the
+same per-user association entries Windows writes when a user confirms an app, so a major
+Windows update may reset them.
 
 ## Product principles
 

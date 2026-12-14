@@ -61,6 +61,7 @@ constexpr UINT kProbeLoadedMessage = WM_APP + 4;
 constexpr UINT kThumbnailReadyMessage = WM_APP + 5;
 constexpr UINT kWaveformLoadedMessage = WM_APP + 6;
 constexpr UINT kWelcomeMessage = WM_APP + 7;
+constexpr UINT kDefaultsAppliedMessage = WM_APP + 8;
 
 constexpr UINT_PTR kSlideshowTimer = 1;
 constexpr UINT_PTR kStatusTimer = 2;
@@ -250,6 +251,16 @@ MainWindow::MainWindow() = default;
 
 MainWindow::~MainWindow() {
     uia_.Detach();
+    if (defaults_thread_.joinable()) {
+        defaults_thread_.join();
+        if (window_ != nullptr) {
+            MSG pending{};
+            while (PeekMessageW(&pending, window_, kDefaultsAppliedMessage,
+                                kDefaultsAppliedMessage, PM_REMOVE) != FALSE) {
+                delete reinterpret_cast<platform::DefaultsReport*>(pending.lParam);
+            }
+        }
+    }
     dialog_.Shutdown();
     help_.Shutdown();
     menu_.Shutdown();
@@ -285,6 +296,7 @@ bool MainWindow::Create(HINSTANCE instance, StartupOptions options, int show_com
         language_override_ = core::Language::Spanish;
     }
     core::set_language(EffectiveLanguage());
+    defaults_backup_available_ = platform::has_previous_defaults();
     grid_visible_ = settings_.grid_visible;
     info_visible_ = settings_.info_visible || options_.show_info;
 
@@ -1629,6 +1641,12 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
     case kWelcomeMessage:
         ShowWelcomeGuide();
         return 0;
+
+    case kDefaultsAppliedMessage: {
+        auto* report = reinterpret_cast<platform::DefaultsReport*>(lparam);
+        OnDefaultsApplied(report, wparam != 0);
+        return 0;
+    }
 
     case WM_GETOBJECT:
         if (static_cast<LONG>(lparam) == UiaRootObjectId) {
@@ -4192,37 +4210,44 @@ std::vector<MenuItem> MainWindow::BuildFileMenu() const {
                          core::tr(L"Language") + L" · " + language_name(language), L"", false,
                          separator, true, EffectiveLanguage() == language };
     };
-    return {
-        { static_cast<int>(ViewCommand::Rename), core::tr(L"Rename"), L"F2", false, false,
-          has_file },
-        { static_cast<int>(ViewCommand::MoveToRecycleBin), core::tr(L"Move to Recycle Bin"),
-          core::tr(L"Del"), true, false, has_file },
-        { static_cast<int>(ViewCommand::ShowInExplorer), core::tr(L"Show in Explorer"),
-          L"Ctrl+E", false, true, has_file },
-        { static_cast<int>(ViewCommand::OpenWith), core::tr(L"Open with"), L"", false, false,
-          has_file },
-        { static_cast<int>(ViewCommand::CopyPath), core::tr(L"Copy path"), L"Ctrl+Shift+C",
-          false, true, has_file },
-        { static_cast<int>(ViewCommand::SetDefaultViewer),
-          core::tr(L"Set as default viewer"), L"", false, true, true },
-        theme_item(ViewCommand::ThemeDark, core::ThemeMode::Dark, true),
-        theme_item(ViewCommand::ThemeLight, core::ThemeMode::Light, false),
-        theme_item(ViewCommand::ThemeSystem, core::ThemeMode::System, false),
-        language_item(ViewCommand::LanguageEnglish, core::Language::English, true),
-        language_item(ViewCommand::LanguageSpanish, core::Language::Spanish, false),
-        language_item(ViewCommand::LanguageSystem, core::Language::System, false),
-        { static_cast<int>(ViewCommand::SlideshowInterval),
-          core::tr(L"Slideshow interval") + L" · " +
-              std::to_wstring(settings_.slideshow_seconds) + L" s",
-          L"", false, true, true, false },
-        { static_cast<int>(ViewCommand::ToggleRememberPosition),
-          core::tr(L"Remember playback position"), L"", false, true, true,
-          settings_.remember_position },
-        { static_cast<int>(ViewCommand::KeyboardShortcuts),
-          core::tr(L"Keyboard shortcuts"), L"F1", false, true, true },
-        { static_cast<int>(ViewCommand::About), core::tr(L"About UnforgettableView"), L"",
-          false, false, true },
-    };
+    std::vector<MenuItem> items;
+    items.push_back({ static_cast<int>(ViewCommand::Rename), core::tr(L"Rename"), L"F2",
+                      false, false, has_file });
+    items.push_back({ static_cast<int>(ViewCommand::MoveToRecycleBin),
+                      core::tr(L"Move to Recycle Bin"), core::tr(L"Del"), true, false,
+                      has_file });
+    items.push_back({ static_cast<int>(ViewCommand::ShowInExplorer),
+                      core::tr(L"Show in Explorer"), L"Ctrl+E", false, true, has_file });
+    items.push_back({ static_cast<int>(ViewCommand::OpenWith), core::tr(L"Open with"), L"",
+                      false, false, has_file });
+    items.push_back({ static_cast<int>(ViewCommand::CopyPath), core::tr(L"Copy path"),
+                      L"Ctrl+Shift+C", false, true, has_file });
+    items.push_back({ static_cast<int>(ViewCommand::SetDefaultViewer),
+                      core::tr(L"Set as default for all types"), L"", false, true, true });
+    items.push_back({ static_cast<int>(ViewCommand::OpenDefaultApps),
+                      core::tr(L"Open Default apps"), L"", false, false, true });
+    if (defaults_backup_available_) {
+        items.push_back({ static_cast<int>(ViewCommand::RestorePreviousDefaults),
+                          core::tr(L"Restore previous defaults"), L"", false, false, true });
+    }
+    items.push_back(theme_item(ViewCommand::ThemeDark, core::ThemeMode::Dark, true));
+    items.push_back(theme_item(ViewCommand::ThemeLight, core::ThemeMode::Light, false));
+    items.push_back(theme_item(ViewCommand::ThemeSystem, core::ThemeMode::System, false));
+    items.push_back(language_item(ViewCommand::LanguageEnglish, core::Language::English, true));
+    items.push_back(language_item(ViewCommand::LanguageSpanish, core::Language::Spanish, false));
+    items.push_back(language_item(ViewCommand::LanguageSystem, core::Language::System, false));
+    items.push_back({ static_cast<int>(ViewCommand::SlideshowInterval),
+                      core::tr(L"Slideshow interval") + L" · " +
+                          std::to_wstring(settings_.slideshow_seconds) + L" s",
+                      L"", false, true, true, false });
+    items.push_back({ static_cast<int>(ViewCommand::ToggleRememberPosition),
+                      core::tr(L"Remember playback position"), L"", false, true, true,
+                      settings_.remember_position });
+    items.push_back({ static_cast<int>(ViewCommand::KeyboardShortcuts),
+                      core::tr(L"Keyboard shortcuts"), L"F1", false, true, true });
+    items.push_back({ static_cast<int>(ViewCommand::About),
+                      core::tr(L"About UnforgettableView"), L"", false, false, true });
+    return items;
 }
 
 std::vector<MenuItem> MainWindow::BuildIntervalMenu() const {
@@ -4302,7 +4327,13 @@ void MainWindow::HandleViewCommand(int command) {
         CopyActivePathToClipboard();
         break;
     case ViewCommand::SetDefaultViewer:
+        ConfirmApplyDefaults();
+        break;
+    case ViewCommand::OpenDefaultApps:
         OpenDefaultAppsForViewer();
+        break;
+    case ViewCommand::RestorePreviousDefaults:
+        ConfirmRestoreDefaults();
         break;
     case ViewCommand::ThemeDark:
         SetThemeMode(core::ThemeMode::Dark);
@@ -4707,6 +4738,146 @@ void MainWindow::OpenDefaultAppsForViewer() {
     platform::open_default_apps_settings();
 }
 
+void MainWindow::ConfirmApplyDefaults() {
+    if (window_ == nullptr || dialog_.open() || help_.open()) {
+        return;
+    }
+    const std::wstring count =
+        std::to_wstring(platform::supported_extensions().size());
+    dialog_.SetTheme(theme_);
+    dialog_.ShowConfirm(
+        core::tr(L"Set UnforgettableView as default"),
+        core::tr(L"UnforgettableView will open {} photo, video, GIF and audio file types. "
+                 L"You can undo this from the More menu.",
+                 { count }),
+        core::tr(L"Set as default"), false, [this] { StartDefaultsOperation(false); },
+        core::tr(L"Cancel"),
+        core::tr(L"Windows has no supported bulk switch, so UnforgettableView records and "
+                 L"verifies the same per-user choices Windows keeps. A major update may "
+                 L"reset them."));
+}
+
+void MainWindow::ConfirmRestoreDefaults() {
+    if (window_ == nullptr || dialog_.open() || help_.open()) {
+        return;
+    }
+    const std::wstring count =
+        std::to_wstring(platform::supported_extensions().size());
+    dialog_.SetTheme(theme_);
+    dialog_.ShowConfirm(
+        core::tr(L"Restore previous defaults"),
+        core::tr(L"UnforgettableView will stop being the default for {} file types, and "
+                 L"the apps you used before will open them again.",
+                 { count }),
+        core::tr(L"Restore"), false, [this] { StartDefaultsOperation(true); },
+        core::tr(L"Cancel"),
+        core::tr(L"Only the choices saved the last time you set all file types are "
+                 L"restored."));
+}
+
+void MainWindow::StartDefaultsOperation(bool restore) {
+    if (window_ == nullptr) {
+        return;
+    }
+    if (defaults_busy_) {
+        ShowStatus(core::tr(restore ? L"Restoring default apps…" : L"Applying default apps…"));
+        return;
+    }
+    if (defaults_thread_.joinable()) {
+        defaults_thread_.join();
+    }
+    defaults_busy_ = true;
+    ShowStatus(core::tr(restore ? L"Restoring default apps…" : L"Applying default apps…"));
+
+    const HWND window = window_;
+    defaults_thread_ = std::thread([window, restore] {
+        platform::DefaultsReport report;
+        if (restore) {
+            report = platform::restore_previous_defaults();
+        } else {
+            wchar_t module[MAX_PATH] = {};
+            GetModuleFileNameW(nullptr, module, MAX_PATH);
+            std::wstring registration_error;
+            const bool registered = platform::register_shell_integration(
+                module, core::tr(L"Open with UnforgettableView"),
+                core::tr(L"Open folder in UnforgettableView"), registration_error);
+            if (!registered) {
+                report.total =
+                    static_cast<int>(platform::supported_extensions().size());
+                std::wstring reason;
+                report.supported = platform::defaults_supported(reason);
+                report.error = registration_error.empty()
+                                   ? core::tr(L"Windows could not record the file handler.")
+                                   : registration_error;
+            } else {
+                report = platform::apply_defaults_for_all();
+            }
+        }
+        auto* payload = new platform::DefaultsReport(std::move(report));
+        if (PostMessageW(window, kDefaultsAppliedMessage, restore ? 1 : 0,
+                         reinterpret_cast<LPARAM>(payload)) == FALSE) {
+            delete payload;
+        }
+    });
+}
+
+void MainWindow::OnDefaultsApplied(platform::DefaultsReport* raw, bool restore) {
+    const std::unique_ptr<platform::DefaultsReport> report(raw);
+    defaults_busy_ = false;
+    if (report == nullptr) {
+        return;
+    }
+    defaults_backup_available_ = platform::has_previous_defaults();
+
+    if (!report->failed_extensions.empty()) {
+        const std::wstring failed =
+            std::to_wstring(report->failed_extensions.size());
+        const std::wstring total = std::to_wstring(report->total);
+        const std::wstring message =
+            restore ? core::tr(L"Windows could not restore {} of {} file types.",
+                               { failed, total })
+                    : core::tr(L"Windows kept {} of {} file types for another app.",
+                               { failed, total });
+        if (dialog_.open() || help_.open()) {
+            ShowStatus(message);
+            return;
+        }
+        dialog_.SetTheme(theme_);
+        dialog_.ShowConfirm(
+            core::tr(restore ? L"Some previous defaults could not be restored"
+                             : L"Some file types could not be set"),
+            message, core::tr(L"Open Default apps"), false,
+            [this] { OpenDefaultAppsForViewer(); }, core::tr(L"Later"),
+            core::tr(L"Open Default apps to choose an app for the remaining types."));
+        return;
+    }
+
+    if (!report->supported || !report->error.empty()) {
+        const std::wstring message =
+            report->error.empty() ? core::tr(L"Windows did not allow the change.")
+                                  : report->error;
+        if (dialog_.open() || help_.open()) {
+            ShowStatus(message);
+            return;
+        }
+        dialog_.SetTheme(theme_);
+        dialog_.ShowConfirm(core::tr(L"Default apps"), message,
+                            core::tr(L"Open Default apps"), false,
+                            [this] { OpenDefaultAppsForViewer(); },
+                            core::tr(L"Not now"),
+                            core::tr(L"Windows controls which app opens each file type."));
+        return;
+    }
+
+    const std::wstring applied = std::to_wstring(report->applied);
+    const std::wstring message =
+        restore ? core::tr(L"Previous defaults restored for {} file types.", { applied })
+                : core::tr(L"UnforgettableView is now the default for {} file types.",
+                           { applied });
+    ShowStatus(message);
+    Announce(message);
+}
+
 void MainWindow::ShowWelcomeGuide() {
     if (window_ == nullptr || dialog_.open() || help_.open()) {
         return;
@@ -4715,16 +4886,20 @@ void MainWindow::ShowWelcomeGuide() {
     // crash or a forced kill cannot make it appear on every launch.
     settings_.welcome_seen = true;
     SaveSession();
+    const std::wstring count =
+        std::to_wstring(platform::supported_extensions().size());
     dialog_.SetTheme(theme_);
     dialog_.ShowConfirm(
         core::tr(L"Make UnforgettableView your default"),
-        core::tr(L"Windows does not let an app choose itself. To open your photos, videos "
-                 L"and audio here automatically, you have to confirm UnforgettableView in "
-                 L"Default apps."),
-        core::tr(L"Open Default apps"), false,
-        [this] { OpenDefaultAppsForViewer(); }, core::tr(L"Not now"),
-        core::tr(L"You can also do this later from the More menu, under Set as default "
-                 L"viewer."));
+        core::tr(L"Set UnforgettableView to open your photos, videos, GIFs and audio in "
+                 L"one step. It will become the default for {} file types, and you can "
+                 L"undo it at any time.",
+                 { count }),
+        core::tr(L"Set as default"), false, [this] { StartDefaultsOperation(false); },
+        core::tr(L"Not now"),
+        core::tr(L"Windows has no supported bulk switch, so UnforgettableView records and "
+                 L"verifies the same per-user choices Windows keeps. A major update may "
+                 L"reset them."));
 }
 
 void MainWindow::InvalidateAll() {

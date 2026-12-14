@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(UnforgettableView
-    VERSION 0.1.19
+    VERSION 0.1.20
     DESCRIPTION "Native Windows media viewer for images, video, GIF and audio"
     HOMEPAGE_URL "https://github.com/iyesska/UnforgettableView"
     LANGUAGES CXX)
@@ -65,6 +65,7 @@ set(UF_SOURCES
 
     src/platform/windows/system_theme.cpp
     src/platform/windows/shell_integration.cpp
+    src/platform/windows/association_defaults.cpp
     src/platform/windows/win32_error.cpp
 
     src/ui/components/tab_strip.cpp
@@ -118,6 +119,7 @@ target_link_libraries(UnforgettableView PRIVATE
     user32
     gdi32
     advapi32
+    bcrypt
     windowscodecs
     uxtheme
     shcore

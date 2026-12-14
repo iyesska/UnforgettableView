@@ -15,6 +15,7 @@
 #include "media/probe.h"
 #include "media/thumbnail.h"
 #include "media/waveform.h"
+#include "platform/windows/association_defaults.h"
 #include "ui/components/tab_strip.h"
 #include "ui/components/title_bar.h"
 #include "ui/components/toolbar.h"
@@ -30,6 +31,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -240,6 +242,10 @@ private:
     void ShowError(std::wstring title, std::wstring detail);
     void ShowWelcomeGuide();
     void OpenDefaultAppsForViewer();
+    void ConfirmApplyDefaults();
+    void ConfirmRestoreDefaults();
+    void StartDefaultsOperation(bool restore);
+    void OnDefaultsApplied(platform::DefaultsReport* report, bool restore);
     void InvalidateAll();
     void InvalidateContent();
     [[nodiscard]] D2D1_RECT_F MediaRect() const;
@@ -264,6 +270,9 @@ private:
     bool active_ = true;
     bool screenshot_pending_ = false;
     bool exiting_ = false;
+    bool defaults_busy_ = false;
+    bool defaults_backup_available_ = false;
+    std::thread defaults_thread_;
 
     Renderer renderer_;
     Theme theme_;

@@ -2,6 +2,21 @@
 
 Notable changes to UnforgettableView. Versions follow semantic versioning.
 
+## 0.1.20 - 2026-12-14
+
+- **Set as default for all types** in the More menu now claims every supported
+  photo, video, GIF and audio extension in one step. The viewer writes the same
+  per-user association choices Windows records when a user confirms an app,
+  recomputes and verifies each protected hash, and reports any type Windows kept
+  for another app.
+- The first-run guide offers the one-step action and explains that Windows has no
+  supported bulk switch. It records the previous choices before changing anything.
+- **Restore previous defaults** appears in the More menu after a bulk change and
+  puts the previous apps back. Open Default apps remains available for individual
+  choices and for builds where the association format cannot be verified.
+- Confirmation dialogs with a footnote gained 12 DIP of height so the full note
+  fits at 100% and 150% scaling.
+
 ## 0.1.19 - 2026-12-14
 
 - The first launch now opens a short guide explaining that Windows requires the

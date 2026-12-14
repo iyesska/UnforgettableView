@@ -197,7 +197,7 @@ void InputDialog::ShowConfirm(std::wstring title, std::wstring message,
     }
     footnote_ = std::move(footnote);
     confirm_ = std::move(on_confirm);
-    height_dip_ = footnote_.empty() ? 176.0f : 236.0f;
+    height_dip_ = footnote_.empty() ? 176.0f : 248.0f;
     Layout();
     if (edit_ != nullptr) {
         ShowWindow(edit_, SW_HIDE);
@@ -412,7 +412,7 @@ std::vector<ui::UiaElement> InputDialog::BuildUiaElements() {
         elements.back().focusable = false;
         if (!footnote_.empty()) {
             add(L"dialog.footnote", footnote_, ui::UiaRole::Text,
-                D2D1::RectF(kPadding, 132.0f, width_dip_ - kPadding, 174.0f));
+                D2D1::RectF(kPadding, 132.0f, width_dip_ - kPadding, 188.0f));
             elements.back().focusable = false;
         }
     }
@@ -543,7 +543,7 @@ void InputDialog::Paint() {
                             true);
         if (!footnote_.empty()) {
             renderer_.draw_text(footnote_,
-                                D2D1::RectF(kPadding, 132.0f, width_dip_ - kPadding, 174.0f),
+                                D2D1::RectF(kPadding, 132.0f, width_dip_ - kPadding, 188.0f),
                                 10.5f, DWRITE_FONT_WEIGHT_REGULAR, theme_.text_muted,
                                 DWRITE_TEXT_ALIGNMENT_LEADING,
                                 DWRITE_PARAGRAPH_ALIGNMENT_NEAR, true);

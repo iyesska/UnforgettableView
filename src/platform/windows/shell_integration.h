@@ -1,8 +1,18 @@
 #pragma once
 
+#include <span>
 #include <string>
+#include <string_view>
 
 namespace uf::platform {
+
+/// ProgID registered for media files. Kept here so the association writer and
+/// the shell registration cannot drift apart.
+inline constexpr std::wstring_view kFileProgId = L"UnforgettableView.File";
+
+/// Every extension the viewer registers and can claim, in the order Windows
+/// lists them under Default apps.
+[[nodiscard]] std::span<const std::wstring_view> supported_extensions();
 
 /// Registers the viewer as a per-user handler: ProgID, Open With entries for
 /// every supported extension, RegisteredApplications capabilities and the

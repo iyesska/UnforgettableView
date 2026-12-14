@@ -92,7 +92,9 @@ int main() {
     CHECK(core::tr(L"Open file") == L"Abrir archivo");
     CHECK(core::tr(L"Untranslated text") == L"Untranslated text");
     CHECK(core::tr(L"Opened {}", { L"clip.mp4" }) == L"Abierto clip.mp4");
-    CHECK(core::tr(L"Set as default viewer") == L"Establecer como visor predeterminado");
+    CHECK(core::tr(L"Set as default for all types") ==
+          L"Establecer como predeterminado para todos los tipos");
+    CHECK(core::tr(L"Restore previous defaults") == L"Restaurar predeterminados anteriores");
     CHECK(core::tr(L"Move to Recycle Bin") == L"Mover a la Papelera de reciclaje");
     CHECK(core::tr(L"Selected") == L"Seleccionado");
     CHECK(core::tr(L"On") == L"Activado");

@@ -3,7 +3,7 @@
 ; Build the portable stage first:
 ;   powershell -ExecutionPolicy Bypass -File scripts\package.ps1 -SkipBuild
 ; Then compile this script with Inno Setup 6:
-;   ISCC.exe /DAppVersion=0.1.19 /DStageDir=..\dist\UnforgettableView-0.1.19-portable-x64 ^
+;   ISCC.exe /DAppVersion=0.1.20 /DStageDir=..\dist\UnforgettableView-0.1.20-portable-x64 ^
 ;            /DOutputDir=..\dist installer\UnforgettableView.iss
 
 #define AppName "UnforgettableView"
@@ -13,7 +13,7 @@
 #define AppId "{{7B1F0E2C-4A9D-4C3B-9F8E-2D5A6C1B7E40}"
 
 #ifndef AppVersion
-  #define AppVersion "0.1.19"
+  #define AppVersion "0.1.20"
 #endif
 #ifndef StageDir
   #define StageDir "..\dist\UnforgettableView-" + AppVersion + "-portable-x64"
@@ -64,12 +64,12 @@ Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 
 [CustomMessages]
 english.AssocTask=File associations
-english.AssocTaskDesc=Add {#AppName} to Open with and the Explorer context menu, and offer it as the default viewer. Windows still asks before changing defaults.
+english.AssocTaskDesc=Add {#AppName} to Open with and the Explorer context menu, and register it so the viewer can offer itself as the default. You can change or undo defaults at any time.
 english.DesktopIcon=Create a desktop shortcut
 english.LaunchProgram=Launch {#AppName}
 english.RunRegister=Register {#AppName} for supported files
 spanish.AssocTask=Asociaciones de archivos
-spanish.AssocTaskDesc=Añade {#AppName} a Abrir con y al menú contextual del Explorador, y lo ofrece como visor predeterminado. Windows seguirá preguntando antes de cambiar los valores predeterminados.
+spanish.AssocTaskDesc=Añade {#AppName} a Abrir con y al menú contextual del Explorador, y lo registra para que el visor pueda ofrecerse como predeterminado. Puedes cambiar o deshacer los valores predeterminados cuando quieras.
 spanish.DesktopIcon=Crear un acceso directo en el escritorio
 spanish.LaunchProgram=Iniciar {#AppName}
 spanish.RunRegister=Registrar {#AppName} para los archivos compatibles
