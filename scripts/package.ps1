@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 <#
     Builds the portable folder, its zip and (when Inno Setup is installed) the
-    per-user installer.
+    per-user installer. Writes SHA256SUMS.txt with the hashes of both artifacts.
 
     Examples:
         powershell -ExecutionPolicy Bypass -File scripts\package.ps1
@@ -149,6 +149,25 @@ if (-not $NoInstaller) {
             Write-Host ("    {0:N1} MB" -f ((Get-Item -LiteralPath $setup).Length / 1MB))
         }
     }
+}
+
+$checksum = Join-Path $dist 'SHA256SUMS.txt'
+$artifacts = @($zip, (Join-Path $dist "UnforgettableView-$Version-setup-x64.exe"))
+$hashes = @()
+foreach ($artifact in $artifacts) {
+    if (Test-Path -LiteralPath $artifact) {
+        $artifactHash = (Get-FileHash -LiteralPath $artifact -Algorithm SHA256).Hash.ToLowerInvariant()
+        $hashes += "$artifactHash  $(Split-Path -Leaf $artifact)"
+    }
+}
+if ($hashes.Count -gt 0) {
+    Write-Step "Writing $checksum"
+    [System.IO.File]::WriteAllLines($checksum, $hashes, (New-Object System.Text.UTF8Encoding($false)))
+    foreach ($line in $hashes) {
+        Write-Host "    $line"
+    }
+} elseif (Test-Path -LiteralPath $checksum) {
+    Remove-Item -LiteralPath $checksum -Force
 }
 
 Write-Step 'Artifacts'
