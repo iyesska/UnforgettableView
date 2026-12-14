@@ -1,146 +1,195 @@
+<div align="center">
+
+<img src="assets/icons/unforgettable-mark-dark.png" width="72" alt="UnforgettableView mark">
+
 # UnforgettableView
 
 **Every frame, right where you want it.**
 
-A premium, lightweight viewer for Windows: images, video, GIFs and audio. Built to open
-instantly, stay out of the way, and let you scrub and step through any video — including
-backwards, frame by frame.
+A fast, native media viewer for Windows: images, video, GIFs and audio.
 
-## Status
+[![CI](https://github.com/iyesska/UnforgettableView/actions/workflows/ci.yml/badge.svg)](https://github.com/iyesska/UnforgettableView/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/iyesska/UnforgettableView?style=flat-square)](https://github.com/iyesska/UnforgettableView/releases/latest)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue?style=flat-square)](LICENSE)
+[![Platform: Windows 10+](https://img.shields.io/badge/platform-Windows%2010%2B%20x64-0078D4?style=flat-square)](https://github.com/iyesska/UnforgettableView/releases/latest)
 
-**v0.1.20 - one-step defaults.** The native shell, image viewer, libmpv
-playback engine, docked transport bar, chapters, external subtitles, media probing,
-folder thumbnails, audio waveform
-with click-and-drag seeking, timeline preview, file command menu, Windows shell integration
-(Open with, Explorer context menu, default viewer registration), the per-user installer and
-the portable build are implemented. Images decode through WIC, with an FFmpeg fallback for
-RAW, HEIC, AVIF, JPEG XL, TGA and EXR files. The window publishes a UI Automation tree so
-screen readers and automation tools can operate every control, and announces menu, tab and
-file changes as they happen. Press F1 for the keyboard shortcut reference, or open About
-from the More menu to see the build version. On first launch UnforgettableView can claim
-every supported photo, video, GIF and audio type in one step: it records and verifies the
-same per-user choices Windows keeps, explains that Windows has no supported bulk switch,
-and offers to restore the previous apps later. Images release their pixel buffer after
-upload, libmpv only starts for time-based media, and every cache has a hard budget, so
-large photos, long videos and huge folders stay light. Folder thumbnails decode on two
-background workers, and the playback heartbeat slows down when video is paused. The GitHub Actions pipeline
-builds, tests and publishes both artifacts. See the [decision log](docs/decisiones.md) for
-the confirmed scope.
+[Download](https://github.com/iyesska/UnforgettableView/releases/latest) ·
+[Website](https://unforgettable.lol) ·
+[Report a bug](https://github.com/iyesska/UnforgettableView/issues/new?template=bug_report.yml) ·
+[Request a feature](https://github.com/iyesska/UnforgettableView/issues/new?template=feature_request.yml)
 
-## Requirements
+<img src="docs/screenshots/viewer-light.png" alt="UnforgettableView showing a photo in the light theme" width="900">
+
+<img src="docs/screenshots/player-dark.png" alt="Video playback with the transport bar, timeline and speed controls" width="900">
+
+<sub>Video playback with frame stepping, speed and the timeline. Sample clip: Big Buck Bunny, © Blender Foundation, CC BY 3.0.</sub>
+
+</div>
+
+## Why UnforgettableView
+
+Windows ships with a photo app and a media player, but neither is built for looking at
+frames closely. Seeking is approximate, stepping backwards is an afterthought, and every
+format opens in a different place.
+
+UnforgettableView is one window for local media, written in C++23 against Win32, Direct2D
+and libmpv. It opens with the file, seeks the same way in every container, and steps frame
+by frame in both directions. No browser runtime, no accounts, no telemetry, no library to
+import.
+
+## Features
+
+**Video and audio**
+
+- Frame stepping forward and backwards, speed from 0.1× to 8×, reverse playback.
+- Seeking with thumbnail previews on the timeline, A–B loop, chapters.
+- Audio and subtitle track selection; sidecar subtitles by drag and drop or `Ctrl+Shift+S`.
+- Audio files show a waveform you can click and drag to seek.
+- Remembers where you stopped and resumes there next time.
+
+**Images**
+
+- Native WIC decoding for everything Windows supports, plus an FFmpeg fallback for RAW,
+  HEIC, AVIF, JPEG XL, TGA and EXR.
+- Fit, 100%, free zoom, pan, rotation, checkerboard transparency, slideshow, EXIF panel.
+- Animated GIF and WebP with pause and seek.
+
+**The shell**
+
+- Tabs, a folder grid with keyboard navigation, and next/previous through the folder.
+- Rename, delete to the Recycle Bin, show in Explorer and copy path without leaving the viewer.
+- Open with, Explorer context menu and default-app registration. Claim all 37 supported
+  types in one step, and restore the previous apps later.
+- English and Spanish following the Windows display language; dark, light and
+  high-contrast themes.
+
+**Accessibility**
+
+- Every action has a keyboard path; `F1` lists the shortcuts.
+- A UI Automation tree exposes the title bar, tabs, toolbar, transport, timeline, grid and
+  info panel, with live announcements for file, tab and menu changes.
+
+## Install
+
+Windows 10 1809 or newer, x64.
+
+| Build     | File                                       | Notes                                                              |
+| --------- | ------------------------------------------ | ------------------------------------------------------------------ |
+| Installer | `UnforgettableView-<version>-setup-x64.exe` | Per-user, no elevation. Optional file associations, clean uninstall. |
+| Portable  | `UnforgettableView-<version>-portable-x64.zip` | Unzip anywhere and run `UnforgettableView.exe`.                    |
+
+Download the latest from [Releases](https://github.com/iyesska/UnforgettableView/releases/latest).
+The decoder DLLs are bundled, so nothing else needs to be installed.
+
+> **Status:** 0.1.x. The viewer is usable every day, but settings and file formats can
+> still change between releases.
+
+## Keyboard shortcuts
+
+| Action                      | Keys                    |
+| --------------------------- | ----------------------- |
+| Play or pause               | `Space`                 |
+| Seek back / forward 5 s     | `←` / `→`               |
+| Step back / forward a frame | `,` / `.`               |
+| Volume / mute               | `↑` `↓` / `M`           |
+| Speed                       | `−` / `+`               |
+| Loop / loop A–B             | `L` / `A`, `B`          |
+| Chapters                    | `PgUp` / `PgDn`         |
+| Audio track / subtitles     | `T` / `S`               |
+| Zoom / fit / actual size    | `+` `−` / `0` / `1`     |
+| Rotate                      | `R`                     |
+| Grid / info / fullscreen    | `G` / `I` / `F11`       |
+| Open / new tab / close tab  | `Ctrl+O` / `Ctrl+T` / `Ctrl+W` |
+| Rename / Recycle Bin        | `F2` / `Del`            |
+| Show in Explorer / copy path | `Ctrl+E` / `Ctrl+Shift+C` |
+| More menu                   | `Ctrl+,`                |
+| All shortcuts               | `F1`                    |
+
+## Build from source
+
+Requirements:
 
 - Windows 10 1809 or newer (x64).
-- Visual Studio 2022 Build Tools with the MSVC v14.4x C++ workload, CMake 3.25+ and Ninja.
-- PowerShell 5.1+ (Windows PowerShell is fine).
-
-## Build
+- Visual Studio 2022 Build Tools with the **Desktop development with C++** workload
+  (MSVC v14.4x), CMake 3.25+ and Ninja.
+- PowerShell 5.1+.
 
 ```powershell
 # 1. Fetch the runtime binaries that are not committed (libmpv + FFmpeg shared DLLs).
 powershell -ExecutionPolicy Bypass -File scripts\fetch-deps.ps1
 
-# 2. Build and run the tests.
+# 2. Build Release and run the tests.
 powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Configuration Release -Test
 ```
 
-The executable is written to `build\release\bin\UnforgettableView.exe`. Debug builds go to
+The executable is written to `build\release\bin\UnforgettableView.exe`; Debug builds go to
 `build\debug\bin`. FFmpeg headers are tracked in `third_party/ffmpeg/include`; the DLLs,
 import libraries and libmpv are downloaded into `third_party/mpv` and `third_party/ffmpeg`.
 When `libmpv-2.dll` is missing the viewer still opens images; video, GIF and audio playback
 need the DLL next to the executable.
 
-## Package
+To package the portable ZIP and the per-user installer:
 
 ```powershell
-# Portable folder + ZIP and, when Inno Setup 6 is installed, the per-user installer.
 powershell -ExecutionPolicy Bypass -File scripts\package.ps1
-
-# Repackage the current Release build without rebuilding.
-powershell -ExecutionPolicy Bypass -File scripts\package.ps1 -SkipBuild
 ```
 
-Artifacts are written to `dist`: `UnforgettableView-<version>-portable-x64.zip` and
-`UnforgettableView-<version>-setup-x64.exe`. The installer is per-user by default, offers a
-desktop shortcut and can register the file associations in the same step. Uninstalling calls
-`--unregister` so the Open with entries and Explorer menu are removed too.
+Artifacts are written to `dist`. Pushing a tag such as `v0.1.20` runs the release workflow,
+which fetches the DLLs, builds, tests, packages both artifacts and publishes a GitHub
+release. Binaries are never committed; `libmpv-2.dll` and the FFmpeg DLLs exceed GitHub's
+file size limit.
 
-## Release
+## Project layout
 
-Pushing a tag such as `v0.1.0` (or running the Release workflow manually) fetches the runtime
-DLLs, builds Release, runs the tests, packages both artifacts and publishes a GitHub release.
-The binaries are never committed because `libmpv-2.dll` and `avcodec-63.dll` exceed GitHub's
-100 MB file limit.
+| Path              | What lives there                                                        |
+| ----------------- | ----------------------------------------------------------------------- |
+| `src/app`         | Entry point, window, menus, dialogs, commands.                          |
+| `src/ui`          | Direct2D rendering, theme, components, UI Automation.                   |
+| `src/media`       | Image loading, libmpv playback, probing, thumbnails, waveforms.         |
+| `src/platform`    | Win32 shell integration, default-app registration, system theme.        |
+| `src/core`        | Folder scanning, media types, settings, localization, text.             |
+| `tests`           | CTest suites for core and file associations.                            |
+| `installer`       | Inno Setup script for the per-user installer.                           |
+| `docs`            | Architecture notes and the product decision log.                        |
 
-## Usage
+More detail in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-```text
-UnforgettableView.exe [options] [file or folder]
+## Contributing
 
-  --screenshot <path>       Save a window screenshot and exit
-  --screenshot-delay <ms>   Wait before taking the screenshot (default 700)
-  --dark                    Use the dark theme for this launch
-  --light                   Use the light theme for this launch
-  --english                 Use English for this launch
-  --spanish                 Use Spanish for this launch
-  --info                    Open the information panel for this launch
-  --register                Register Open with and the Explorer context menu
-  --unregister              Remove the file handler registration
-  --silent                  Do not show a message after --register/--unregister
-  --help                    Show the command-line help
-  --version                 Print the version and exit
-```
+Bug reports, format samples and pull requests are welcome. Start with
+[CONTRIBUTING.md](CONTRIBUTING.md), and check the
+[good first issues](https://github.com/iyesska/UnforgettableView/labels/good%20first%20issue).
+This project follows the [Contributor Covenant](CODE_OF_CONDUCT.md).
 
-Open a file or folder directly, or drop it on the window. Tabs, the folder grid,
-next/previous navigation, timeline scrubbing with thumbnail preview, frame stepping,
-reverse playback, A-B loop, chapter jumping and track selection are all keyboard
-accessible. In the folder grid the arrow keys move between thumbnails, `Home` and
-`End` jump to the ends, `PageUp`/`PageDown` move a page and `Enter` opens the
-selected file. The transport bar lists chapters with their timecodes when the file has
-them; `PageUp`/`PageDown` (or `[` and `]`) jump between chapters.
+Two rules matter more than any other:
 
-Sidecar subtitles load from the subtitles menu (**Load subtitle…**) or by dropping
-an SRT, ASS, VTT or other subtitle file on the window; `Ctrl+Shift+S` opens the same
-dialog. The new track is added to the open video and selected immediately.
+1. **No fabricated data.** Never invent a frame, duration, thumbnail or file count. Empty,
+   loading and error states must be real.
+2. **Never block the UI thread.** Decoding, probing, enumeration and thumbnails run on
+   workers.
 
-The subtitle menu opens with `S` and the audio menu with `T`; arrow keys move
-through an open menu, `Enter` activates the highlighted row and `Esc` closes it.
-`+`/`-` step the playback speed through the presets. Time-based files remember
-where you stopped and resume there the next time they are opened. Theme and
-interface language live in the More menu, which `Ctrl+,` opens; `--dark`,
-`--light`, `--english` and `--spanish` override them for a single launch. The
-slideshow button advances through the folder, and **Slideshow interval** in the
-same menu sets the pause between images (3, 5, 10, 15 or 30 seconds).
+## Security
 
-The installer can register the viewer while it is being set up. **More → Set as default
-for all types** claims every supported extension at once and verifies the result; **More →
-Restore previous defaults** puts back the apps that were used before. To choose individual
-types, open **Settings → Apps → Default apps** (the More menu offers **Open Default apps**),
-or use **Open with → Choose another app → Always use this app**. The bulk action uses the
-same per-user association entries Windows writes when a user confirms an app, so a major
-Windows update may reset them.
-
-## Product principles
-
-- **Native and fast.** No browser runtime. The viewer opens with the file and never makes the user wait for chrome.
-- **Real data only.** No placeholder rows, invented counts or controls that do nothing. Loading, empty and error states are real.
-- **Precise playback.** Seeking and frame stepping are the core feature, not an afterthought. Every supported container behaves the same way.
-- **Keyboard first.** Every action has a keyboard path: the menus show the shortcut, the transport stays usable without a mouse and focus never traps the user.
-- **Quiet by default.** No telemetry, no background services, no accounts. Local files only.
-
-## Documentation
-
-- [Decision log](docs/decisiones.md) — confirmed scope, engine and experience decisions.
-- [Product brief](PRODUCT.md) — platform, users and brand commitments.
-- [Changelog](CHANGELOG.md) — what changed in each release.
-
-## Third-party software
-
-UnforgettableView uses libmpv (the Windows dev builds are GPL-2.0-or-later; the client
-headers are LGPL-2.1-or-later), FFmpeg (LGPL/GPL depending on the build), Direct2D,
-DirectWrite, Windows Imaging Component and the Manrope typeface. See
-`third_party/README.md` for the exact archives and licenses.
+UnforgettableView opens untrusted media and writes file associations. Please report
+vulnerabilities privately; see [SECURITY.md](SECURITY.md).
 
 ## License
 
-License selection is pending; see [LICENSE](LICENSE). Until a license is added, the source is
-provided for evaluation and development with iyesska's permission only.
+UnforgettableView is free software under the **GNU General Public License v3.0 or later**
+([GPL-3.0-or-later](LICENSE)).
+
+The GPL is not an afterthought: the viewer links against libmpv, and the bundled FFmpeg
+build is GPL too. Distributing those libraries inside a closed-source binary would not be
+compatible with their licenses, so the whole application is GPL. You can use it, study it,
+share it and improve it; if you distribute a modified build, you must share its source
+under the same terms.
+
+Third-party components keep their own licenses: libmpv (GPL-2.0-or-later), FFmpeg
+(GPL-2.0-or-later in the bundled build), Manrope (SIL OFL 1.1). See
+[third_party/README.md](third_party/README.md) for the exact archives and licenses.
+
+## Acknowledgments
+
+- [mpv](https://mpv.io/) and [FFmpeg](https://ffmpeg.org/) for playback and decoding.
+- [Manrope](https://github.com/sharanda/manrope) for the typeface.
+- Everyone who reports a bug with a sample file and the steps to reproduce it.
