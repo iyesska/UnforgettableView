@@ -14,7 +14,9 @@ A fast, native media viewer for Windows: images, video, GIFs and audio.
 [![Platform: Windows 10+](https://img.shields.io/badge/platform-Windows%2010%2B%20x64-0078D4?style=flat-square)](https://github.com/iyesska/UnforgettableView/releases/latest)
 
 [Download](https://github.com/iyesska/UnforgettableView/releases/latest) ·
-[All releases](https://github.com/iyesska/UnforgettableView/releases) ·
+[Install guide](docs/INSTALL.md) ·
+[FAQ](docs/FAQ.md) ·
+[Roadmap](ROADMAP.md) ·
 [Report a bug](https://github.com/iyesska/UnforgettableView/issues/new?template=bug_report.yml) ·
 [Request a feature](https://github.com/iyesska/UnforgettableView/issues/new?template=feature_request.yml)
 
@@ -71,18 +73,30 @@ import.
 
 ## Install
 
-Windows 10 1809 or newer, x64.
+Windows 10 1809 or newer, x64. Every download is on
+[Releases](https://github.com/iyesska/UnforgettableView/releases/latest); the decoder DLLs
+are bundled, so nothing else needs to be installed.
 
-| Build     | File                                       | Notes                                                              |
-| --------- | ------------------------------------------ | ------------------------------------------------------------------ |
-| Installer | `UnforgettableView-<version>-setup-x64.exe` | Per-user, no elevation. Optional file associations, clean uninstall. |
+| Build     | File                                          | Notes                                                              |
+| --------- | --------------------------------------------- | ------------------------------------------------------------------ |
+| Installer | `UnforgettableView-<version>-setup-x64.exe`    | Per-user, no elevation. Optional file associations, clean uninstall. |
 | Portable  | `UnforgettableView-<version>-portable-x64.zip` | Unzip anywhere and run `UnforgettableView.exe`.                    |
 
-Download the latest from [Releases](https://github.com/iyesska/UnforgettableView/releases/latest).
-The decoder DLLs are bundled, so nothing else needs to be installed.
+Or install it with Scoop, from the author's bucket:
+
+```powershell
+scoop bucket add iyesska https://github.com/iyesska/scoop-bucket
+scoop install unforgettableview
+```
+
+The winget manifest is in review
+([microsoft/winget-pkgs#506630](https://github.com/microsoft/winget-pkgs/pull/506630));
+until it is merged, use the installer, the portable ZIP or Scoop. Each release ships a
+`SHA256SUMS.txt` file, and the [install guide](docs/INSTALL.md) covers verification, file
+associations, upgrades, uninstall and where settings live.
 
 > **Status:** 0.1.x. The viewer is usable every day, but settings and file formats can
-> still change between releases.
+> still change between releases. [What comes next](ROADMAP.md).
 
 ## Keyboard shortcuts
 
@@ -150,7 +164,7 @@ file size limit.
 | `src/core`        | Folder scanning, media types, settings, localization, text.             |
 | `tests`           | CTest suites for core and file associations.                            |
 | `installer`       | Inno Setup script for the per-user installer.                           |
-| `docs`            | Architecture notes and the product decision log.                        |
+| `docs`            | Architecture, install guide, FAQ, decision log and release process.     |
 
 More detail in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -159,6 +173,8 @@ More detail in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 Bug reports, format samples and pull requests are welcome. Start with
 [CONTRIBUTING.md](CONTRIBUTING.md), and check the
 [good first issues](https://github.com/iyesska/UnforgettableView/labels/good%20first%20issue).
+Before opening an issue, check the [FAQ](docs/FAQ.md); the [roadmap](ROADMAP.md) explains
+what is planned and why.
 This project follows the [Contributor Covenant](CODE_OF_CONDUCT.md).
 
 Two rules matter more than any other:
