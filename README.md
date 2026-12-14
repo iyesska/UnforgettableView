@@ -14,7 +14,7 @@ A fast, native media viewer for Windows: images, video, GIFs and audio.
 [![Platform: Windows 10+](https://img.shields.io/badge/platform-Windows%2010%2B%20x64-0078D4?style=flat-square)](https://github.com/iyesska/UnforgettableView/releases/latest)
 
 [Download](https://github.com/iyesska/UnforgettableView/releases/latest) ·
-[Website](https://unforgettable.lol) ·
+[All releases](https://github.com/iyesska/UnforgettableView/releases) ·
 [Report a bug](https://github.com/iyesska/UnforgettableView/issues/new?template=bug_report.yml) ·
 [Request a feature](https://github.com/iyesska/UnforgettableView/issues/new?template=feature_request.yml)
 
