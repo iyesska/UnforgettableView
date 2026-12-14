@@ -103,6 +103,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show_command) {
     }
 
     int exit_code = 0;
+    options.launched_without_arguments = argc <= 1;
     if (argv != nullptr) {
         LocalFree(argv);
     }

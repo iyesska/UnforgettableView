@@ -27,6 +27,8 @@ struct Settings {
     bool slideshow = false;
     bool loop = false;
     bool remember_position = true;
+    /// False until the first-run guide has been shown once.
+    bool welcome_seen = false;
     int slideshow_seconds = 5;
 
     double volume = 100.0;

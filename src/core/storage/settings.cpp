@@ -155,6 +155,7 @@ Settings load_settings(const std::wstring& path) {
         settings.language = parsed;
     }
     settings.theme = theme_from_id(read_string(path, L"General", L"theme", L"system"));
+    settings.welcome_seen = read_bool(path, L"General", L"welcome", false);
     settings.info_visible = read_bool(path, L"View", L"info", false);
     settings.grid_visible = read_bool(path, L"View", L"grid", false);
     settings.slideshow = read_bool(path, L"View", L"slideshow", false);
@@ -187,6 +188,7 @@ Settings load_settings(const std::wstring& path) {
 void save_settings(const std::wstring& path, const Settings& settings) {
     write_value(path, L"General", L"language", std::wstring(language_id(settings.language)));
     write_value(path, L"General", L"theme", theme_id(settings.theme));
+    write_bool(path, L"General", L"welcome", settings.welcome_seen);
     write_bool(path, L"View", L"info", settings.info_visible);
     write_bool(path, L"View", L"grid", settings.grid_visible);
     write_value(path, L"View", L"slideshow_seconds", std::to_wstring(settings.slideshow_seconds));

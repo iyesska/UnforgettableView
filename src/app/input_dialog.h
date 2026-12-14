@@ -13,8 +13,8 @@
 
 namespace uf::app {
 
-/// Borderless modal dialog rendered with Direct2D. It covers the two file
-/// operations that need input or confirmation: rename and move to Recycle Bin.
+/// Borderless modal dialog rendered with Direct2D. It covers rename, the
+/// Recycle Bin confirmation and the one-time default-viewer guide.
 class InputDialog {
 public:
     /// Returns an empty string when the rename succeeded, otherwise a localized
@@ -34,7 +34,8 @@ public:
 
     void ShowRename(std::wstring current_name, RenameHandler on_rename);
     void ShowConfirm(std::wstring title, std::wstring message, std::wstring confirm_label,
-                     bool danger, ConfirmHandler on_confirm);
+                     bool danger, ConfirmHandler on_confirm,
+                     std::wstring cancel_label = {}, std::wstring footnote = {});
     void Close();
 
     [[nodiscard]] bool open() const noexcept;
@@ -85,6 +86,8 @@ private:
     std::wstring title_;
     std::wstring message_;
     std::wstring confirm_label_;
+    std::wstring cancel_label_;
+    std::wstring footnote_;
     std::wstring error_;
     D2D1_RECT_F field_rect_{};
     D2D1_RECT_F cancel_rect_{};

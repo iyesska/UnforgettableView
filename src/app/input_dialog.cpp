@@ -130,6 +130,8 @@ bool InputDialog::open() const noexcept {
 void InputDialog::ResetContent() {
     message_.clear();
     confirm_label_.clear();
+    cancel_label_ = core::tr(L"Cancel");
+    footnote_.clear();
     error_.clear();
     focus_button_ = 0;
     hovered_button_ = 0;
@@ -178,7 +180,8 @@ void InputDialog::ShowRename(std::wstring current_name, RenameHandler on_rename)
 }
 
 void InputDialog::ShowConfirm(std::wstring title, std::wstring message,
-                              std::wstring confirm_label, bool danger, ConfirmHandler on_confirm) {
+                              std::wstring confirm_label, bool danger, ConfirmHandler on_confirm,
+                              std::wstring cancel_label, std::wstring footnote) {
     if (window_ == nullptr) {
         return;
     }
@@ -189,8 +192,12 @@ void InputDialog::ShowConfirm(std::wstring title, std::wstring message,
     SetWindowTextW(window_, title_.c_str());
     message_ = std::move(message);
     confirm_label_ = std::move(confirm_label);
+    if (!cancel_label.empty()) {
+        cancel_label_ = std::move(cancel_label);
+    }
+    footnote_ = std::move(footnote);
     confirm_ = std::move(on_confirm);
-    height_dip_ = 176.0f;
+    height_dip_ = footnote_.empty() ? 176.0f : 236.0f;
     Layout();
     if (edit_ != nullptr) {
         ShowWindow(edit_, SW_HIDE);
@@ -236,8 +243,7 @@ float InputDialog::ButtonWidth(const std::wstring& label, float minimum) const {
 void InputDialog::Layout() {
     width_dip_ = kWidth;
     const float footer_top = height_dip_ - kFooterGap - kButtonHeight;
-    const std::wstring cancel_label = core::tr(L"Cancel");
-    const float cancel_width = ButtonWidth(cancel_label, 84.0f);
+    const float cancel_width = ButtonWidth(cancel_label_, 84.0f);
     const float primary_width = ButtonWidth(confirm_label_, 92.0f);
     const float cancel_right = width_dip_ - kPadding;
     cancel_rect_ = D2D1::RectF(cancel_right - cancel_width, footer_top, cancel_right,
@@ -401,15 +407,21 @@ std::vector<ui::UiaElement> InputDialog::BuildUiaElements() {
         elements.back().has_focus = focus_button_ == 0;
     } else {
         add(L"dialog.message", message_, ui::UiaRole::Text,
-            D2D1::RectF(kPadding, 56.0f, width_dip_ - kPadding, 112.0f));
+            D2D1::RectF(kPadding, 56.0f, width_dip_ - kPadding,
+                        footnote_.empty() ? 112.0f : 126.0f));
         elements.back().focusable = false;
+        if (!footnote_.empty()) {
+            add(L"dialog.footnote", footnote_, ui::UiaRole::Text,
+                D2D1::RectF(kPadding, 132.0f, width_dip_ - kPadding, 174.0f));
+            elements.back().focusable = false;
+        }
     }
     if (!error_.empty()) {
         add(L"dialog.error", error_, ui::UiaRole::Text,
             D2D1::RectF(kPadding, 96.0f, width_dip_ - kPadding, 114.0f));
         elements.back().focusable = false;
     }
-    add(L"dialog.cancel", core::tr(L"Cancel"), ui::UiaRole::Button, cancel_rect_);
+    add(L"dialog.cancel", cancel_label_, ui::UiaRole::Button, cancel_rect_);
     elements.back().has_focus = focus_button_ == 1;
     add(L"dialog.primary", confirm_label_, ui::UiaRole::Button, primary_rect_);
     elements.back().has_focus = focus_button_ == 2;
@@ -524,10 +536,18 @@ void InputDialog::Paint() {
         }
     } else {
         renderer_.draw_text(message_,
-                            D2D1::RectF(kPadding, 56.0f, width_dip_ - kPadding, 112.0f),
+                            D2D1::RectF(kPadding, 56.0f, width_dip_ - kPadding,
+                                        footnote_.empty() ? 112.0f : 126.0f),
                             11.5f, DWRITE_FONT_WEIGHT_REGULAR, theme_.text_secondary,
                             DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_NEAR,
                             true);
+        if (!footnote_.empty()) {
+            renderer_.draw_text(footnote_,
+                                D2D1::RectF(kPadding, 132.0f, width_dip_ - kPadding, 174.0f),
+                                10.5f, DWRITE_FONT_WEIGHT_REGULAR, theme_.text_muted,
+                                DWRITE_TEXT_ALIGNMENT_LEADING,
+                                DWRITE_PARAGRAPH_ALIGNMENT_NEAR, true);
+        }
     }
 
     const auto paint_button = [&](const D2D1_RECT_F& rect, const std::wstring& label,
@@ -567,7 +587,7 @@ void InputDialog::Paint() {
                             DWRITE_TEXT_ALIGNMENT_CENTER);
     };
 
-    paint_button(cancel_rect_, core::tr(L"Cancel"), false, focus_button_ == 1,
+    paint_button(cancel_rect_, cancel_label_, false, focus_button_ == 1,
                  hovered_button_ == 1);
     paint_button(primary_rect_, confirm_label_, true, focus_button_ == 2, hovered_button_ == 2);
 

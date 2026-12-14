@@ -55,6 +55,8 @@ struct StartupOptions {
     bool force_english = false;
     bool force_spanish = false;
     bool show_info = false;
+    /// True when the process was started with no switches or paths at all.
+    bool launched_without_arguments = false;
 };
 
 class MainWindow {
@@ -236,6 +238,8 @@ private:
     void AnnounceMenuSelection();
     void AnnounceTransportSelection();
     void ShowError(std::wstring title, std::wstring detail);
+    void ShowWelcomeGuide();
+    void OpenDefaultAppsForViewer();
     void InvalidateAll();
     void InvalidateContent();
     [[nodiscard]] D2D1_RECT_F MediaRect() const;

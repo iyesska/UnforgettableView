@@ -2,6 +2,16 @@
 
 Notable changes to UnforgettableView. Versions follow semantic versioning.
 
+## 0.1.19 - 2026-12-14
+
+- The first launch now opens a short guide explaining that Windows requires the
+  viewer to be confirmed as the default in Default apps. Its primary action
+  registers the viewer and opens the Windows Default apps page directly.
+- The guide is recorded in settings the moment it is shown, so it appears once;
+  the same action stays available from More > Set as default viewer.
+- Confirmation dialogs gained an optional secondary label and footnote, used by
+  the first-run guide and exposed to UI Automation.
+
 ## 0.1.18 - 2026-12-14
 
 - The playback heartbeat runs at display rate only while frames are moving;

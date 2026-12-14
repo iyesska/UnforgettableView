@@ -60,6 +60,7 @@ constexpr UINT kFolderScannedMessage = WM_APP + 3;
 constexpr UINT kProbeLoadedMessage = WM_APP + 4;
 constexpr UINT kThumbnailReadyMessage = WM_APP + 5;
 constexpr UINT kWaveformLoadedMessage = WM_APP + 6;
+constexpr UINT kWelcomeMessage = WM_APP + 7;
 
 constexpr UINT_PTR kSlideshowTimer = 1;
 constexpr UINT_PTR kStatusTimer = 2;
@@ -373,6 +374,10 @@ bool MainWindow::Create(HINSTANCE instance, StartupOptions options, int show_com
         screenshot_pending_ = true;
         SetTimer(window_, kScreenshotTimer,
                  static_cast<UINT>(std::max(120, options_.screenshot_delay_ms)), nullptr);
+    } else if (!settings_.welcome_seen && options_.launched_without_arguments) {
+        // Let the main window appear first; the guide is modal and disables it.
+        // Opening a file directly never interrupts the first view with it.
+        PostMessageW(window_, kWelcomeMessage, 0, 0);
     }
     return true;
 }
@@ -1619,6 +1624,10 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
 
     case kWaveformLoadedMessage:
         OnWaveformLoaded(reinterpret_cast<media::WaveformData*>(lparam));
+        return 0;
+
+    case kWelcomeMessage:
+        ShowWelcomeGuide();
         return 0;
 
     case WM_GETOBJECT:
@@ -4292,16 +4301,9 @@ void MainWindow::HandleViewCommand(int command) {
     case ViewCommand::CopyPath:
         CopyActivePathToClipboard();
         break;
-    case ViewCommand::SetDefaultViewer: {
-        wchar_t module[MAX_PATH] = {};
-        GetModuleFileNameW(nullptr, module, MAX_PATH);
-        std::wstring error;
-        platform::register_shell_integration(
-            module, core::tr(L"Open with UnforgettableView"),
-            core::tr(L"Open folder in UnforgettableView"), error);
-        platform::open_default_apps_settings();
+    case ViewCommand::SetDefaultViewer:
+        OpenDefaultAppsForViewer();
         break;
-    }
     case ViewCommand::ThemeDark:
         SetThemeMode(core::ThemeMode::Dark);
         break;
@@ -4689,6 +4691,40 @@ void MainWindow::ShowError(std::wstring title, std::wstring detail) {
         tab->error = std::move(detail);
     }
     InvalidateAll();
+}
+
+void MainWindow::OpenDefaultAppsForViewer() {
+    wchar_t module[MAX_PATH] = {};
+    GetModuleFileNameW(nullptr, module, MAX_PATH);
+    std::wstring error;
+    const bool ok = platform::register_shell_integration(
+        module, core::tr(L"Open with UnforgettableView"),
+        core::tr(L"Open folder in UnforgettableView"), error);
+    if (!ok) {
+        ShowStatus(error.empty() ? core::tr(L"Windows could not record the file handler.")
+                                 : error);
+    }
+    platform::open_default_apps_settings();
+}
+
+void MainWindow::ShowWelcomeGuide() {
+    if (window_ == nullptr || dialog_.open() || help_.open()) {
+        return;
+    }
+    // The guide is shown once per settings file. Record it before opening so a
+    // crash or a forced kill cannot make it appear on every launch.
+    settings_.welcome_seen = true;
+    SaveSession();
+    dialog_.SetTheme(theme_);
+    dialog_.ShowConfirm(
+        core::tr(L"Make UnforgettableView your default"),
+        core::tr(L"Windows does not let an app choose itself. To open your photos, videos "
+                 L"and audio here automatically, you have to confirm UnforgettableView in "
+                 L"Default apps."),
+        core::tr(L"Open Default apps"), false,
+        [this] { OpenDefaultAppsForViewer(); }, core::tr(L"Not now"),
+        core::tr(L"You can also do this later from the More menu, under Set as default "
+                 L"viewer."));
 }
 
 void MainWindow::InvalidateAll() {
