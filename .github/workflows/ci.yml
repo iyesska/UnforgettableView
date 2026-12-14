@@ -23,6 +23,10 @@ jobs:
       - name: Check out the repository
         uses: actions/checkout@v7
 
+      - name: Check the documentation links
+        shell: pwsh
+        run: ./scripts/check-docs.ps1
+
       - name: Fetch libmpv and FFmpeg binaries
         shell: pwsh
         run: ./scripts/fetch-deps.ps1
