@@ -176,7 +176,7 @@ vulnerabilities privately; see [SECURITY.md](SECURITY.md).
 ## License
 
 UnforgettableView is free software under the **GNU General Public License v3.0 or later**
-([GPL-3.0-or-later](LICENSE)).
+([GPL-3.0-or-later](LICENSE)). Copyright (C) 2026 iyesska.
 
 The GPL is not an afterthought: the viewer links against libmpv, and the bundled FFmpeg
 build is GPL too. Distributing those libraries inside a closed-source binary would not be
