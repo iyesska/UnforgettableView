@@ -2,6 +2,20 @@
 
 Notable changes to UnforgettableView. Versions follow semantic versioning.
 
+## 0.1.21 - 2026-12-14
+
+- **UnforgettableView is now open source** under the GNU General Public License v3.0 or
+  later. The application links against libmpv and ships the GPL FFmpeg build, so the whole
+  program is GPL. The source, the build scripts and the installer script ship in the
+  repository.
+- `scripts/fetch-deps.ps1` now follows the SourceForge mirror redirect and extracts the
+  libmpv `.7z` with 7-Zip, falling back to the standalone `7zr.exe` it downloads on demand.
+  A first build no longer fails on machines without 7-Zip installed.
+- Added `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, issue forms and a pull
+  request template.
+- The README now documents installation, the keyboard reference, the build and the
+  architecture instead of the phase log.
+
 ## 0.1.20 - 2026-12-14
 
 - **Set as default for all types** in the More menu now claims every supported
