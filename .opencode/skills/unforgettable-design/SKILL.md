@@ -1,6 +1,6 @@
 ---
 name: unforgettable-design
-description: Use for every UI change in UnforgettableView, the native Win32/C++23/Direct2D media viewer - new components, layouts, colors, type, icons, menus, transport controls, timeline, grid, empty states, motion or accessibility. This project skill overrides generic design skills and encodes the one Manrope-based visual system, the theme tokens in src/ui/theme, the shared geometry constants and the verification loop that keep every screen on-brand.
+description: Use for every UI change in UnforgettableView, the native Win32/C++23/Direct2D media viewer - new components, layouts, colors, type, icons, menus, dialogs, system setup, transport controls, timeline, grid, empty states, motion or accessibility. This project skill overrides generic design skills and encodes the one Manrope-based visual system, the theme tokens in src/ui/theme, the shared geometry constants and the verification loop that keep every screen on-brand.
 ---
 
 # Unforgettable design
@@ -24,7 +24,8 @@ already decide, and never import a motif that conflicts with the rules below.
 2. `src/ui/ui_geometry.h` - shared chrome and media metrics.
 3. `src/ui/rendering/renderer.h` - text, brush, clipping and DPI helpers.
 4. `src/ui/rendering/icons.h` - the icon family; add a glyph there, never inline one.
-5. The component in `src/ui/components/` closest to what you are building.
+5. The component in `src/ui/components/` closest to what you are building; dialogs
+   live in `src/app/input_dialog.cpp` and menus in `src/app/menu_window.cpp`.
 6. `PRODUCT.md` - product intent and constraints.
 
 If a value is not in the theme or the geometry header, add it to the right one
@@ -93,11 +94,14 @@ Semi Bold (titles, section labels, filenames), Extra Bold (fallback mark only).
 | Section label, menu heading, wordmark | 9.0-9.5 | Semi Bold | uppercase, tracked 1.25-1.6 |
 | Menu footer, drive detail, shortcut hint | 9.5-10.5 | Medium | muted |
 | Timecode, timeline preview label, status bar | 10.5 | Medium | timecodes use `tnum` when available |
+| Dialog footnote, rename hint | 10.5 | Regular | `text_muted`; platform limits, not decoration |
 | Tooltip, error detail, secondary button | 11.5 | Medium / Regular / Semi Bold | |
+| Dialog message | 11.5 | Regular | `text_secondary`, wraps inside 24 px gutters |
 | Grid filename, sidebar item, tab title | 12.0 | Medium | Semi Bold for the open file |
 | Menu item, primary label, info value | 12.5 | Medium | selected label uses `selection_text` |
+| Dialog button | 12.5 | Semi Bold | centered; primary label on accent or danger |
 | Empty-state title | 14.0 | Semi Bold | |
-| Viewer title (info panel) | 15.5 | Semi Bold | |
+| Dialog title, viewer title (info panel) | 15.5 | Semi Bold | |
 | Fullscreen clock / large timecode | 24.0 | Semi Bold | only in fullscreen transport |
 
 Sentence case for every string except the tracked small-caps section labels and
@@ -119,18 +123,24 @@ The layout grid is 4 px; the common increments are 4, 6, 8, 10, 12, 14, 16, 20,
   Grid gutters 12 px, side padding 20 px, 8 px radius.
 - Status bar 28 px. Tabs 32 px tall, 7 px from the top, 4 px gaps, 112-210 px wide,
   8 px radius.
+- Dialog 440 px wide, 24 px padding, 34 px buttons, 20 px footer gap; 176 px tall
+  for a message and 248 px with a footnote. The footnote area is 56 px; if the
+  note needs more lines, grow the dialog instead of shrinking type.
 - Window minimum 720 x 520 DIP; media area minimum 320 x 240 DIP.
 
 Radii ladder: 2 px progress/scroll thumbs, 4 px timeline track, 5 px inline editor
-and logo fallback, 6 px menu item hover, 7 px icon buttons and retry, 8 px tabs,
-grid tiles and tooltips, 9 px menus, timeline previews and info panel, 10 px
-dialogs, 16 px fullscreen transport, 18 px media tile. Pills and circular controls
-use half their height. Do not invent an intermediate radius.
+and logo fallback, 6 px menu item hover, 7 px icon buttons, dialog buttons and
+retry, 8 px tabs, grid tiles, dialog fields and tooltips, 9 px menus, timeline
+previews and info panel, 10 px dialogs, 16 px fullscreen transport, 18 px media
+tile. Pills and circular controls use half their height. Do not invent an
+intermediate radius.
 
 Borders are 1 px drawn on half-pixel lines (`x + 0.5`, `bottom - 0.5`). Focus and
 drop outlines are 1.5 px accent, inset 1-2 px from the fill. Floating surfaces
 reuse the layered shadow: 6 rings for menus and the info panel, 3 for tooltips
-and the timeline preview, spread growth plus a low-alpha `theme.shadow`.
+and the timeline preview, spread growth plus a low-alpha `theme.shadow`. Dialogs
+are the exception: they use the OS drop shadow (`CS_DROPSHADOW`) with the same
+hairline, never the ring stack.
 
 ## Chrome and component recipes
 
@@ -181,6 +191,29 @@ and the timeline preview, spread growth plus a low-alpha `theme.shadow`.
   rows, 27 px heading/footer, 9 px separators, 244-380 px wide, 8 px from the
   window edge. Icons in a 34 px column, shortcuts 10.5 px muted. Hover or keyboard
   selection fills the row with `hover` and a 6 px radius; checked items use accent.
+  Order file actions, then system/default-app actions, then appearance, language
+  and settings. A restore entry exists only while the state it restores exists;
+  never show it disabled as a promise. Global or long-running commands open a
+  confirmation dialog instead of acting from the menu.
+- **Dialogs**: a 440 px `raised` card with a `border_strong` hairline, 10 px
+  radius, 24 px padding and the OS drop shadow. The owner is disabled while it is
+  open and the window text equals the title. Title 15.5 px Semi Bold at 22 px;
+  message 11.5 px Regular `text_secondary` from 56 px; optional footnote 10.5 px
+  Regular `text_muted` from 132 px. Message-only dialogs are 176 px tall, with a
+  footnote 248 px, which fits three lines at 440 px. If the note needs more,
+  grow the dialog, never shrink the type. Buttons are 34 px tall, 7 px radius,
+  8 px apart and right aligned 20 px above the bottom: secondary is `content`
+  with a 1 px `border`, primary is `accent`/`on_accent` or `danger`/`on_danger`,
+  labels 12.5 px Semi Bold. Non-destructive dialogs focus the primary;
+  destructive ones focus Cancel. Esc cancels, Enter invokes the focused button,
+  and Tab stays inside. The rename variant is 196 px with a 34 px field at 8 px
+  radius and a 10.5 px `danger` validation line.
+- **First-run guide**: the same dialog, used once for product setup. It appears
+  only on a launch without arguments, after the main window is visible, and is
+  recorded as seen before it opens so a crash cannot loop it. Its primary
+  performs the reversible action directly, the secondary is "Not now", and the
+  footnote states the platform limit. Opening a file never interrupts the first
+  view with it, and the guide never grows a third button or a separate window.
 - **Tooltip**: max 520 px wide, 30 px tall, 8 px radius, 11.5 px Medium text,
   `raised` fill, `border_strong`, 3-ring shadow, 550 ms delay, dismissed by any
   click, wheel, key, drag or menu.
@@ -191,6 +224,29 @@ and the timeline preview, spread growth plus a low-alpha `theme.shadow`.
   only when an action exists. No illustrations and no celebratory copy.
 - **Scrollbars**: slim rounded thumbs from `scrollbar`/`scrollbar_hover`, no
   arrows, no track fill; the hit area may be wider than the visible thumb.
+
+## System and settings actions
+
+Default apps, file associations and shell registration change Windows state
+outside the viewer. Treat them with the same care as a destructive file action,
+even when the command appears in a menu.
+
+- Confirm before changing anything. State the real scope from the code (the
+  number of extensions, never a rounded or typed count), what the user will see
+  afterwards, and how to undo it.
+- If the mechanism is a per-user or unofficial workaround, say so once, in the
+  footnote, in plain language. Never imply Microsoft support or an official API
+  that does not exist.
+- Run the change on a worker. Guard the command against re-entry while it runs,
+  show a progress string in the status bar ("Applying default apps…"), and keep
+  painting and playback responsive.
+- Save the previous state before the first change. Offer the restore action only
+  while that saved state exists, and clear it only after a complete restore.
+- Report partial and total failure honestly. Name how many items kept another
+  app, offer the Windows Settings page as the escape hatch, and never report
+  success that was not verified.
+- On success, announce the real result in the polite live region and keep the
+  status message to one sentence.
 
 ## Icons
 
@@ -245,11 +301,22 @@ languages exact, sentence case and free of exclamation marks. Counts use
 `Enter`, `Esc`, `Space`, `Del`) with middle dots. Never ship a new string that
 exists only in a screenshot or a menu. Durations use `m:ss` and `h:mm:ss`; file
 sizes use the Windows convention with a narrow space between value and unit.
+Counts in system copy come from the live list (`supported_extensions().size()`),
+never from a number typed into the string. Say what the app does, not what
+Windows might ask; if the change is a workaround, the footnote names the limit
+once and the message stays factual. Action labels are verbs: "Set as default",
+"Restore", "Open Default apps", "Not now". Do not use "OK" for a decision.
+Spanish mirrors the same claim at the same length and does not soften the caveat.
 
 ## Accessibility
 
 - Publish every new control, tab, grid item and timeline in the UI Automation
   snapshot with a stable id, localized name, correct control type and bounds.
+- Dialogs are modal: disable the owner, keep Tab inside, make Esc cancel and
+  Enter invoke the focused action, return focus to the invoking control, and
+  publish `dialog.title`, `dialog.message`, `dialog.footnote`, `dialog.primary`
+  and `dialog.cancel`. The footnote is its own read-only text node, not hidden
+  decoration or part of the button name.
 - Expose state: selected, focused, expanded, checked/toggled, value, position and
   count where they apply. The timeline exposes RangeValue with its current time
   and duration; transport buttons expose Invoke; loop, mute and fullscreen expose
@@ -272,14 +339,16 @@ widths hide secondary chrome (wordmark, timecode, secondary toolbar groups)
 instead of letting elements overlap. The embedded video surface is positioned in
 physical pixels from the DIP layout; round it consistently and never let it
 cover the transport bar or the info panel. Rebuild layouts on resize, theme change
-and font change, not during paint.
+and font change, not during paint. Dialogs are sized in DIPs, centered on the
+owner and clamped to the monitor work area with an 8 px margin; the footnote must
+still fit at 150% scaling without clipping.
 
 ## Definition of done
 
 Before calling UI work finished:
 
 1. Screenshot or inspect the change in dark, light and high contrast at 100% and
-   150% scaling.
+   150% scaling; check dialogs with and without a footnote.
 2. Confirm every color comes from `Theme`, every size from a named constant or
    `ui_geometry.h`, and every string from `core::tr`.
 3. Exercise the full state set with mouse, keyboard and UI Automation.
@@ -287,4 +356,7 @@ Before calling UI work finished:
    seeking changed.
 5. Update `README.md` for user-visible behavior and `PRODUCT.md` only if the
    product intent changed.
-6. Commit the change with the rest of the verified work, and leave the tree clean.
+6. When the change touches defaults, associations or shell registration,
+   exercise apply, partial failure and restore against a canary extension, put
+   the canary key back, and verify both the installed and portable builds.
+7. Commit the change with the rest of the verified work, and leave the tree clean.
