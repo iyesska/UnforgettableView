@@ -85,6 +85,19 @@ int main() {
     const auto& extensions = core::supported_extensions();
     CHECK(std::find(extensions.begin(), extensions.end(), L"mp4") != extensions.end());
     CHECK(std::find(extensions.begin(), extensions.end(), L"wav") != extensions.end());
+    CHECK(!extensions.empty());
+    std::vector<std::wstring> sorted_extensions = extensions;
+    std::sort(sorted_extensions.begin(), sorted_extensions.end());
+    CHECK(std::adjacent_find(sorted_extensions.begin(), sorted_extensions.end()) ==
+          sorted_extensions.end());
+    for (const std::wstring& extension : extensions) {
+        CHECK(!extension.empty());
+        CHECK(extension.front() != L'.');
+        CHECK(core::is_supported_media(L"sample." + extension));
+    }
+    CHECK(core::is_supported_media(L"sample.MP4"));
+    CHECK(core::open_dialog_filter().find(L"*.mp4") != std::wstring::npos);
+    CHECK(core::open_dialog_filter().find(L"*.*") != std::wstring::npos);
 
     core::set_language(core::Language::English);
     CHECK(core::tr(L"Open file") == L"Open file");
