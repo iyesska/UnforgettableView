@@ -280,14 +280,16 @@ ThumbnailLoader::~ThumbnailLoader() {
 }
 
 bool ThumbnailLoader::Start(HWND window, UINT completion_message) {
-    if (thread_.joinable()) {
+    if (threads_[0].joinable()) {
         return false;
     }
     window_ = window;
     completion_message_ = completion_message;
     stopping_ = false;
-    thread_ = std::thread(&ThumbnailLoader::ThreadMain, this);
-    return thread_.joinable();
+    for (std::thread& thread : threads_) {
+        thread = std::thread(&ThumbnailLoader::ThreadMain, this);
+    }
+    return threads_[0].joinable();
 }
 
 void ThumbnailLoader::Stop() {
@@ -297,8 +299,10 @@ void ThumbnailLoader::Stop() {
         queue_.clear();
     }
     wake_.notify_all();
-    if (thread_.joinable()) {
-        thread_.join();
+    for (std::thread& thread : threads_) {
+        if (thread.joinable()) {
+            thread.join();
+        }
     }
     window_ = nullptr;
 }

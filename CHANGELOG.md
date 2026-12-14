@@ -2,6 +2,17 @@
 
 Notable changes to UnforgettableView. Versions follow semantic versioning.
 
+## 0.1.18 - 2026-12-14
+
+- The playback heartbeat runs at display rate only while frames are moving;
+  paused and idle videos are polled eight times less often, so a parked video
+  stops waking the UI thread every 16 ms.
+- Thumbnail decoding uses two background workers instead of one, so a folder
+  of photos fills in about half the time while scrolling.
+- Thumbnail completions repaint the window only when the grid is on screen;
+  while viewing a single image or playing a video they keep warming the cache
+  without forcing extra frames.
+
 ## 0.1.17 - 2026-12-14
 
 - Still images hand their pixels to the device bitmap and free the CPU copy at

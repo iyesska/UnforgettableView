@@ -4,6 +4,7 @@
 
 #include <windows.h>
 
+#include <array>
 #include <condition_variable>
 #include <cstdint>
 #include <deque>
@@ -45,8 +46,9 @@ struct ThumbnailResult {
     ThumbnailImage image;
 };
 
-/// FIFO background queue. The window deduplicates by key before requesting, so
-/// the worker only ever decodes thumbnails somebody still wants.
+/// FIFO background queue decoded by a small worker pool. The window
+/// deduplicates by key before requesting, so the workers only ever decode
+/// thumbnails somebody still wants.
 class ThumbnailLoader {
 public:
     ThumbnailLoader() = default;
@@ -60,11 +62,13 @@ public:
     void Request(ThumbnailRequest request);
 
 private:
+    static constexpr std::size_t kWorkerCount = 2;
+
     void ThreadMain();
 
     HWND window_ = nullptr;
     UINT completion_message_ = 0;
-    std::thread thread_;
+    std::array<std::thread, kWorkerCount> threads_;
     std::mutex mutex_;
     std::condition_variable wake_;
     std::deque<ThumbnailRequest> queue_;

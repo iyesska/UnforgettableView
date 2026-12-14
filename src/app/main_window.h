@@ -168,6 +168,7 @@ private:
 
     void InitializePlayer();
     void ReleasePlayer();
+    void SyncPlayerTimer();
     void PumpPlayer();
     void RememberPlayback();
     [[nodiscard]] double SavedPlaybackPosition(const std::wstring& path) const;
@@ -302,6 +303,7 @@ private:
     std::wstring uia_focus_key_;
     bool video_forwarded_ = false;
     DWORD last_player_paint_ = 0;
+    UINT player_tick_ms_ = 0;
     std::wstring player_error_;
 
     std::vector<Tab> tabs_;

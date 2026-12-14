@@ -72,6 +72,7 @@ constexpr DWORD kStatusDurationMs = 3200;
 constexpr DWORD kTooltipDelayMs = 550;
 constexpr DWORD kSlideshowTickMs = 250;
 constexpr DWORD kPlayerTickMs = 16;
+constexpr DWORD kPlayerIdleTickMs = 120;
 constexpr DWORD kPlayerPaintMs = 33;
 constexpr DWORD kMediaClickDelayMs = 220;
 constexpr int kSlideshowPresets[] = { 3, 5, 10, 15, 30 };
@@ -1647,6 +1648,7 @@ LRESULT MainWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
         thumbnail_loader_.Stop();
         waveform_loader_.Stop();
         KillTimer(window_, kPlayerTimer);
+        player_tick_ms_ = 0;
         KillTimer(window_, kMediaClickTimer);
         PostQuitMessage(0);
         return 0;
@@ -3084,6 +3086,7 @@ void MainWindow::CloseTab(std::size_t index) {
         info_visible_ = false;
         player_.Stop();
         KillTimer(window_, kPlayerTimer);
+        player_tick_ms_ = 0;
         ReleasePlayer();
         UpdateVideoSurface();
         UpdateTabs();
@@ -3190,6 +3193,7 @@ void MainWindow::LoadActiveTab() {
             player_resume_after_scrub_ = false;
             video_forwarded_ = false;
             SetTimer(window_, kPlayerTimer, kPlayerTickMs, nullptr);
+            player_tick_ms_ = kPlayerTickMs;
         } else {
             tab->error = player_error_.empty()
                              ? core::tr(L"The playback engine (libmpv) is not available.")
@@ -3198,6 +3202,7 @@ void MainWindow::LoadActiveTab() {
     } else {
         player_.Stop();
         KillTimer(window_, kPlayerTimer);
+        player_tick_ms_ = 0;
         player_scrubbing_ = false;
         player_resume_after_scrub_ = false;
         ReleasePlayer();
@@ -3301,6 +3306,21 @@ void MainWindow::ReleasePlayer() {
     video_forwarded_ = false;
 }
 
+void MainWindow::SyncPlayerTimer() {
+    if (!player_ready_ || window_ == nullptr) {
+        return;
+    }
+    const media::PlayerSnapshot& state = player_.state();
+    // Poll at display rate only while frames are actually moving; a paused or
+    // idle player just needs a slow heartbeat to pick up external events.
+    const UINT wanted =
+        (state.playing || state.seeking) ? kPlayerTickMs : kPlayerIdleTickMs;
+    if (wanted != player_tick_ms_) {
+        SetTimer(window_, kPlayerTimer, wanted, nullptr);
+        player_tick_ms_ = wanted;
+    }
+}
+
 void MainWindow::PumpPlayer() {
     if (!player_ready_) {
         return;
@@ -3348,6 +3368,8 @@ void MainWindow::PumpPlayer() {
         was_seeking != state.seeking || was_error != state.error ||
         audio_count != state.audio_tracks.size() ||
         subtitle_count != state.subtitle_tracks.size() || had_video != state.has_video;
+
+    SyncPlayerTimer();
 
     const DWORD now = GetTickCount();
     if (view_changed || state_changed || (state.seeking && now - last_player_paint_ >= 16) ||
@@ -3447,6 +3469,7 @@ void MainWindow::TogglePlayback() {
     } else {
         player_.TogglePause();
     }
+    SyncPlayerTimer();
     InvalidateAll();
 }
 
@@ -3520,6 +3543,7 @@ void MainWindow::SeekPlayerTo(double seconds, bool committed) {
         player_scrubbing_ = false;
         player_resume_after_scrub_ = false;
     }
+    SyncPlayerTimer();
     InvalidateAll();
 }
 
@@ -3812,7 +3836,11 @@ void MainWindow::OnThumbnailReady(media::ThumbnailResult* raw) {
     thumbnail_order_.push_back(result->key);
     TrimThumbnailCache();
     UpdateTimelinePreview();
-    InvalidateAll();
+    // Only the grid paints thumbnails inside this window; timeline previews
+    // live in their own window. Avoid repainting for irrelevant completions.
+    if (grid_visible_) {
+        InvalidateAll();
+    }
 }
 
 void MainWindow::OnWaveformLoaded(media::WaveformData* raw) {

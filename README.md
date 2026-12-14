@@ -8,7 +8,7 @@ backwards, frame by frame.
 
 ## Status
 
-**v0.1.17 - light on memory.** The native shell, image viewer, libmpv
+**v0.1.18 - quicker thumbnails.** The native shell, image viewer, libmpv
 playback engine, docked transport bar, chapters, external subtitles, media probing,
 folder thumbnails, audio waveform
 with click-and-drag seeking, timeline preview, file command menu, Windows shell integration
@@ -19,7 +19,8 @@ screen readers and automation tools can operate every control, and announces men
 file changes as they happen. Press F1 for the keyboard shortcut reference, or open About
 from the More menu to see the build version. Images release their pixel buffer after
 upload, libmpv only starts for time-based media, and every cache has a hard budget, so
-large photos, long videos and huge folders stay light. The GitHub Actions pipeline
+large photos, long videos and huge folders stay light. Folder thumbnails decode on two
+background workers, and the playback heartbeat slows down when video is paused. The GitHub Actions pipeline
 builds, tests and publishes both artifacts. See the [decision log](docs/decisiones.md) for
 the confirmed scope.
 
