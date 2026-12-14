@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security report
+    url: https://github.com/iyesska/UnforgettableView/security/advisories/new
+    about: Please report vulnerabilities privately, never in a public issue.
+  - name: Question or idea
+    url: https://github.com/iyesska/UnforgettableView/discussions
+    about: Ask how something works or discuss an idea before opening an issue.
+  - name: Website
+    url: https://unforgettable.lol
+    about: Downloads, screenshots and the product overview.

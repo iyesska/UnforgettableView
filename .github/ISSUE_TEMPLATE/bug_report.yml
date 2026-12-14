@@ -1,0 +1,93 @@
+name: Bug report
+description: Something opens, plays, seeks or renders incorrectly.
+title: "[Bug]: "
+labels: ["bug", "needs triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. A sample file and the exact steps are the fastest way to a
+        fix. If the file is private, describe how it was produced instead.
+  - type: input
+    id: version
+    attributes:
+      label: UnforgettableView version
+      description: Shown in More → About, or the file name of the build you installed.
+      placeholder: "0.1.20"
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How did you install it?
+      options:
+        - Installer (setup-x64.exe)
+        - Portable ZIP
+        - Built from source
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version and build
+      description: Run `winver` and paste the line it shows.
+      placeholder: "Windows 11 23H2, build 22631.4460"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where does it happen?
+      options:
+        - Images
+        - Video
+        - Audio
+        - GIF or animated image
+        - Folder grid or navigation
+        - Tabs
+        - File actions (rename, delete, reveal)
+        - Default apps or Open with
+        - Installer or uninstall
+        - Theme, DPI or accessibility
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Numbered steps starting from a fresh launch.
+      placeholder: |
+        1. Open a three-minute MKV with two audio tracks.
+        2. Press `,` ten times.
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: media
+    attributes:
+      label: Sample or media details
+      description: >
+        Container, codecs, resolution, duration, and how the file was produced. A public
+        download link helps; attach the file directly if it is under 10 MB and can be
+        shared.
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: GPU, scaling, multi-monitor setup, screen recording, or a screenshot.
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched the existing issues and this is not a duplicate.
+          required: true
+        - label: I am running the latest release.
+          required: true
