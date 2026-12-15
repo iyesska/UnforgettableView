@@ -148,10 +148,11 @@ To package the portable ZIP and the per-user installer:
 powershell -ExecutionPolicy Bypass -File scripts\package.ps1
 ```
 
-Artifacts are written to `dist`. Pushing a tag such as `v0.1.20` runs the release workflow,
-which fetches the DLLs, builds, tests, packages both artifacts and publishes a GitHub
-release. Binaries are never committed; `libmpv-2.dll` and the FFmpeg DLLs exceed GitHub's
-file size limit.
+Artifacts are written to `dist`. Pushing a version tag runs the release workflow, which
+checks that the tag, `CMakeLists.txt` and `CHANGELOG.md` agree, then fetches the DLLs,
+builds, tests, packages both artifacts and publishes a GitHub release with the changelog
+section as its notes and `SHA256SUMS.txt` next to the binaries. Binaries are never
+committed; `libmpv-2.dll` and the FFmpeg DLLs exceed GitHub's file size limit.
 
 ## Project layout
 
