@@ -2,6 +2,19 @@
 
 Notable changes to UnforgettableView. Versions follow semantic versioning.
 
+## Unreleased
+
+- New documentation set: `docs/INSTALL.md`, `docs/FAQ.md`, `ROADMAP.md` and
+  `docs/RELEASING.md`. The decision log moved to `docs/DECISIONS.md`.
+- Releases now publish `SHA256SUMS.txt`; the workflow checks the tag against `CMakeLists.txt`
+  and `CHANGELOG.md` and uses the changelog section as the release notes.
+- A Scoop bucket ([iyesska/scoop-bucket](https://github.com/iyesska/scoop-bucket)) carries
+  the installer, and the winget manifests live under `packaging/winget/0.1.21`.
+- CI checks relative documentation links, and the tests cover every advertised extension
+  and case-insensitive routing.
+- The installer metadata records the copyright, and the documented version fallback matches
+  `CMakeLists.txt`.
+
 ## 0.1.21 - 2026-12-14
 
 - **UnforgettableView is now open source** under the GNU General Public License v3.0 or
