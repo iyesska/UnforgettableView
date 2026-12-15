@@ -2,12 +2,13 @@
 <#
     Writes the three winget manifests for a release into packaging\winget\<version>.
 
-    Run it after scripts\package.ps1, so the installer in dist is the exact file that will be
-    published. The URL always points at the GitHub release; the SHA-256 is read from the
-    local installer.
+    Run it after the release is published, with -Installer pointing at the setup executable
+    downloaded from the release page: Inno Setup embeds timestamps, so a local build is not
+    byte-identical to the CI build and its hash would not match the asset. When -Installer
+    is omitted the script reads dist\UnforgettableView-<version>-setup-x64.exe.
 
     Examples:
-        powershell -ExecutionPolicy Bypass -File scripts\winget-manifest.ps1
+        powershell -ExecutionPolicy Bypass -File scripts\winget-manifest.ps1 -Version 0.2.0 -Installer .\UnforgettableView-0.2.0-setup-x64.exe
         powershell -ExecutionPolicy Bypass -File scripts\winget-manifest.ps1 -Version 0.2.0
 #>
 

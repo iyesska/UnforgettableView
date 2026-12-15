@@ -69,12 +69,15 @@ The repository keeps the manifests that were submitted to
 `packaging/winget/<version>`. To prepare the next update:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\winget-manifest.ps1 -Version 0.2.0
+# Download UnforgettableView-0.2.0-setup-x64.exe from the release page first.
+powershell -ExecutionPolicy Bypass -File scripts\winget-manifest.ps1 `
+    -Version 0.2.0 -Installer .\UnforgettableView-0.2.0-setup-x64.exe
 ```
 
-The script reads the published installer from `dist`, computes its SHA-256 and writes the
-three YAML files (version, installer, `en-US` locale) with the schema version winget
-currently validates against. Then:
+The script hashes the file you give it, builds the release URL and writes the three YAML
+files (version, installer, `en-US` locale) with the schema version winget currently validates
+against. Always use the published asset: Inno Setup embeds timestamps, so a locally built
+installer has a different hash from the one CI published. Then:
 
 1. Copy the folder into a fork of `microsoft/winget-pkgs` at
    `manifests/i/iyesska/UnforgettableView/<version>`.
@@ -94,6 +97,9 @@ The bucket lives at [iyesska/scoop-bucket](https://github.com/iyesska/scoop-buck
 - `version` to the new version,
 - `architecture.64bit.url` and `hash` to the new installer and its SHA-256,
 - keep `checkver` and `autoupdate` so the next update can be verified.
+
+Or run `scoop checkver -u unforgettableview` in the bucket clone: it reads the latest GitHub
+release and rewrites the version, URL and hash from the release's `SHA256SUMS.txt`.
 
 ```powershell
 git -C ..\scoop-bucket add bucket/unforgettableview.json
