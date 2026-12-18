@@ -2,6 +2,7 @@
 #include "core/storage/settings.h"
 #include "core/text/format.h"
 #include "core/text/localization.h"
+#include "core/text/utf8.h"
 #include "media/image.h"
 
 #include <windows.h>
@@ -79,6 +80,37 @@ int main() {
     CHECK(shortened.size() <= 24);
     CHECK(shortened.find(L"…") != std::wstring::npos);
     CHECK(shortened.size() >= 9 && shortened.substr(shortened.size() - 9) == L"\\clip.mp4");
+    CHECK(core::shorten_path(L"C:\\media\\clip.mp4", 32) == L"C:\\media\\clip.mp4");
+    CHECK(core::shorten_path(L"C:\\media\\clip.mp4", 17) == L"C:\\media\\clip.mp4");
+    CHECK(shortened.find(L"…") < shortened.find(L"clip.mp4"));
+    const std::wstring tighter =
+        core::shorten_path(L"C:\\media\\a-very-long-folder-name\\clip.mp4", 16);
+    CHECK(tighter.size() <= 16);
+    CHECK(tighter.find(L"…") < tighter.find(L"clip.mp4"));
+    CHECK(tighter.size() >= 9 && tighter.substr(tighter.size() - 9) == L"\\clip.mp4");
+    CHECK(core::shorten_path(L"clip.mp4", 20) == L"clip.mp4");
+    const std::wstring bare_long =
+        core::shorten_path(L"very-long-file-name-without-folder.mp4", 16);
+    CHECK(bare_long.size() <= 16);
+    CHECK(bare_long.front() == L'…');
+    CHECK(core::shorten_path(L"very-long-file-name.mp4", 1).size() <= 1);
+
+    const std::wstring ascii_path = L"C:\\media\\clip.mp4";
+    const std::string ascii_utf8 = core::wide_to_utf8(ascii_path);
+    CHECK(ascii_utf8 == "C:\\media\\clip.mp4");
+    CHECK(core::utf8_to_wide(ascii_utf8) == ascii_path);
+    const std::wstring accented = L"español_á_ü.mp4";
+    const std::string accented_utf8 = core::wide_to_utf8(accented);
+    CHECK(!accented_utf8.empty());
+    CHECK(core::utf8_to_wide(accented_utf8) == accented);
+    const std::wstring cjk = L"C:\\媒体\\日本語テスト\\영상.mkv";
+    const std::string cjk_utf8 = core::wide_to_utf8(cjk);
+    CHECK(!cjk_utf8.empty());
+    CHECK(core::utf8_to_wide(cjk_utf8) == cjk);
+    const std::wstring emoji_path = L"C:\\media\\🎬_trailer\\clip.mp4";
+    const std::string emoji_utf8 = core::wide_to_utf8(emoji_path);
+    CHECK(!emoji_utf8.empty());
+    CHECK(core::utf8_to_wide(emoji_utf8) == emoji_path);
     CHECK(core::natural_less(L"clip2.mp4", L"clip10.mp4"));
     CHECK(!core::natural_less(L"clip10.mp4", L"clip2.mp4"));
     CHECK(core::natural_less(L"Clip2.mp4", L"clip10.mp4"));
