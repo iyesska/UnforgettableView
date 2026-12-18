@@ -5,6 +5,7 @@ add_executable(uf_core_tests
     "${CMAKE_CURRENT_SOURCE_DIR}/../src/core/storage/settings.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/../src/core/text/format.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/../src/core/text/localization.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../src/core/text/utf8.cpp"
 )
 
 target_include_directories(uf_core_tests PRIVATE
